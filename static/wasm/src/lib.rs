@@ -18,3 +18,8 @@ pub fn regex_extract(pattern: &str, text: &str) -> JsValue {
     let result = extract(pattern, text);
     to_value(&result).unwrap()
 }
+
+// #[wasm_bindgen]
+// pub fn embed_text(text: &str) -> String {
+//     todo!
+// }
