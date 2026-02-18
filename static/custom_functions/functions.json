@@ -71,6 +71,26 @@
 			"result": {
 				"type": "string"
 			}
+		},
+		{
+			"description": "Returns a similarity score between two strings of text.",
+			"id": "SIMILARITY_ONE_TO_ONE",
+			"name": "SIMILARITY_ONE_TO_ONE",
+			"parameters": [
+				{
+					"description": "First string for comparison",
+					"name": "text1",
+					"type": "string"
+				},
+				{
+					"description": "Second strong for comparison.",
+					"name": "textw",
+					"type": "string"
+				}
+			],
+			"result": {
+				"type": "number"
+			}
 		}
 	]
 }

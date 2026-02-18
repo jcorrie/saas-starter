@@ -57,3 +57,7 @@ curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh
 cargo install wasm-pack
 wasm-pack build --target web
 ```
+Building on windows to WASM my require a compiler:
+```shell
+winget install LLVM.LLVM
+```4

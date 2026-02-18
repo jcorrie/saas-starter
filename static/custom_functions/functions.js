@@ -1,27 +1,24 @@
-/* global Excel console */
+/* global Excel */
 
-import init, { greet, regex_extract } from '../../wasm/pkg/wasm.js';
+import init, { greet, regex_extract, similarity_one_to_one } from '../wasm/pkg/excel_embed.js';
 
 function getGlobal() {
-	return typeof self !== "undefined"
+	return typeof self !== 'undefined'
 		? self
-		: typeof window !== "undefined"
+		: typeof window !== 'undefined'
 			? window
-			: typeof global !== "undefined"
+			: typeof global !== 'undefined'
 				? global
 				: undefined;
 }
 
-
-
 async function initializeWasm() {
 	await init();
-	console.log(greet("wasm"));
+	console.log(greet('wasm'));
 }
 
 // Initialize the WebAssembly module
 initializeWasm().catch(console.error);
-
 
 // Copyright (c) Microsoft Corporation.
 // Licensed under the MIT License.
@@ -86,7 +83,6 @@ function getData(category) {
 	}
 }
 
-
 /**
  * Extracts matching strings useing regex.
  * @customfunction
@@ -104,10 +100,33 @@ async function regexExtract(pattern, text) {
 	return String(extracted);
 }
 
+const worker = new Worker(new URL('./wasm_worker.js', import.meta.url), { type: 'module' });
+const pending = new Map();
+let idCounter = 0;
 
-
+worker.onmessage = ({ data }) => {
+	const resolve = pending.get(data.id);
+	resolve(data.score);
+	pending.delete(data.id);
+};
+/**
+ * Returns a similarity score between two strings of text.
+ * @customfunction
+ * @param text1 First string for comparison
+ * @param text2 Second string for comparison
+ * @returns {number} A similarity score between the two strings.
+ */
+async function similarityOneToOne(text1, text2) {
+	console.log('Making call to WASM');
+	return new Promise((resolve) => {
+		const id = idCounter++;
+		pending.set(id, resolve);
+		worker.postMessage({ id, text1, text2 });
+	});
+}
 
 CustomFunctions.associate('ADD', add);
 CustomFunctions.associate('HELLO', hello);
 CustomFunctions.associate('GETDATA', getData);
 CustomFunctions.associate('REGEXEXTRACT', regexExtract);
+CustomFunctions.associate('SIMILARITY_ONE_TO_ONE', similarityOneToOne);
