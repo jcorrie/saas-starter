@@ -12,6 +12,6 @@ pub trait SharedResource<T> {
     fn is_initialised(&self) -> bool;
 }
 
-pub struct EmbeddingService<T> {
-    service_provider: 
+pub trait EmbeddingService: Sized {
+    fn similarity_one_to_one(&self, text1: &str, text2: &str) -> Result<f32>;
 }
