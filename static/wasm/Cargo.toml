@@ -7,7 +7,7 @@ edition = "2024"
 crate-type = ["cdylib", "rlib"]
 
 [features]
-default = ["pretrained"]
+default = []
 pretrained = ["burn/network", "dep:dirs", "dep:hf-hub"]
 
 # Backend selection
@@ -23,14 +23,13 @@ candle-core = { version = "0.9.2"}
 candle-nn = {  version = "0.9.2" }
 candle-transformers = {  version = "0.9.2" }
 clap = { version = "4.5.57", features = ["derive"] }
-getrandom = { version = "0.3", features = ["wasm_js"] }
 hf-hub = { version = "0.4.3", optional=true}
 # js-sys = "0.3.85"
 regex = "1.11.1"
 # serde = "1.0.217"
 serde-wasm-bindgen = "0.6.5"
 # serde_json = "1.0.149"
-tokenizers = { version = "0.22.2", default-features = false, features = ["unstable_wasm", "onig"] }
+tokenizers = { version = "0.22.2", default-features = false, features = ["unstable_wasm"] }
 tracing-chrome = "0.7.2"
 tracing-subscriber = "0.3.22"
 wasm-bindgen = "0.2.100"
@@ -38,13 +37,10 @@ web-sys = { version = "0.3.85", features = ["Window", "console"] }
 web-time = "1.1.0"
 
 burn = { version = "0.20.0", default-features = false, features = ["ndarray", "std", "webgpu"] }
-burn-store = { version = "0.20.0", features = ["std", "safetensors"] }
+burn-store = { version = "0.20.0", default-features = false, features = ["std", "safetensors"] }
 
-# Tokenizer
-# tokenizers = { version = "0.19.1", default-features = false, features = ["onig"] }
-
-# HuggingFace model download
-# hf-hub = { version = "0.4.3", optional = true }
+getrandom = { version = "0.3", features = ["wasm_js"] }
+getrandom_02 = { package = "getrandom", version = "0.2", features = ["js"] }
 dirs = { version = "6.0.0", optional = true }
 
 # Serialization

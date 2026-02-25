@@ -97,7 +97,7 @@ impl SharedResource<Mutex<MiniLmModel<B>>> for EmbeddingModel {
     fn init_resource(&self) -> anyhow::Result<()> {
         let device = Default::default();
         println!("Loading model...");
-        let (model, _tokenizer) = MiniLmModel::<B>::pretrained(&device, Default::default(), None)?;
+        let (model, _tokenizer) = MiniLmModel::<B>::pretrained_from_bytes(&device)?;
         let _ = BURN_MODEL.set(Arc::new(Mutex::new(model)));
         Ok(())
     }
@@ -120,7 +120,7 @@ impl SharedResource<BurnTokenizer> for EmbeddingTokenizer {
     fn init_resource(&self) -> anyhow::Result<()> {
         let device = Default::default();
         println!("Loading model...");
-        let (_model, tokenizer) = MiniLmModel::<B>::pretrained(&device, Default::default(), None)?;
+        let (_model, tokenizer) = MiniLmModel::<B>::pretrained_from_bytes(&device)?;
         let _ = BURN_TOKENIZER.set(Arc::new(BurnTokenizer { tokenizer }));
         Ok(())
     }

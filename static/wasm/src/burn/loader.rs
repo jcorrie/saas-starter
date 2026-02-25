@@ -83,6 +83,46 @@ pub fn load_pretrained<B: Backend>(
     Ok(())
 }
 
+/// Embed model files at compile time for WASM
+static CONFIG_BYTES: &[u8] = include_bytes!("../.././all-MiniLM-L6-v2/config.json");
+static MODEL_BYTES: &[u8] = include_bytes!("../.././all-MiniLM-L6-v2/model.safetensors");
+static TOKENIZER_BYTES: &[u8] = include_bytes!("../.././all-MiniLM-L6-v2/tokenizer.json");
+
+/// Load pre-trained weights from in-memory bytes into the model.
+///
+/// Same key remapping as `load_pretrained`, but works without filesystem access.
+pub fn load_pretrained_from_bytes<B: Backend>(
+    model: &mut MiniLmModel<B>,
+    model_bytes: &[u8],
+) -> Result<(), LoadError> {
+    let key_mappings: Vec<(&str, &str)> = vec![
+        ("^bert\\.(.+)", "$1"),
+        ("encoder\\.layer\\.([0-9]+)", "encoder.layers.$1"),
+        ("attention\\.self\\.query", "mha.query"),
+        ("attention\\.self\\.key", "mha.key"),
+        ("attention\\.self\\.value", "mha.value"),
+        ("attention\\.output\\.dense", "mha.output"),
+        ("attention\\.output\\.LayerNorm", "norm_1"),
+        ("intermediate\\.dense", "pwff.linear_inner"),
+        ("(layers\\.[0-9]+)\\.output\\.dense", "$1.pwff.linear_outer"),
+        ("(layers\\.[0-9]+)\\.output\\.LayerNorm", "$1.norm_2"),
+        ("embeddings\\.LayerNorm", "embeddings.layer_norm"),
+    ];
+
+    let remapper =
+        KeyRemapper::from_patterns(key_mappings).map_err(|e| LoadError::Store(e.to_string()))?;
+
+    // from_bytes(Some(vec)) — loads from memory, no filesystem needed
+    let mut store = SafetensorsStore::from_bytes(Some(model_bytes.to_vec()))
+        .with_from_adapter(PyTorchToBurnAdapter)
+        .remap(remapper);
+
+    model
+        .load_from(&mut store)
+        .map_err(|e| LoadError::Store(e.to_string()))?;
+
+    Ok(())
+}
 /// Download model files from HuggingFace Hub.
 ///
 /// Downloads to `~/.cache/burn-models/` and returns paths.
@@ -188,6 +228,24 @@ impl<B: Backend> MiniLmModel<B> {
         load_pretrained(&mut model, &files.weights_path)?;
 
         let tokenizer = tokenizers::Tokenizer::from_file(&files.tokenizer_path)
+            .map_err(|e| LoadError::Config(format!("Failed to load tokenizer: {}", e)))?;
+
+        Ok((model, tokenizer))
+    }
+}
+
+impl<B: Backend> MiniLmModel<B> {
+    pub fn pretrained_from_bytes(
+        device: &B::Device,
+    ) -> Result<(Self, tokenizers::Tokenizer), LoadError> {
+        let config: MiniLmConfig =
+            serde_json::from_slice(CONFIG_BYTES).map_err(|e| LoadError::Config(e.to_string()))?;
+
+        let mut model = config.init(device);
+
+        load_pretrained_from_bytes(&mut model, MODEL_BYTES)?;
+
+        let tokenizer = tokenizers::Tokenizer::from_bytes(TOKENIZER_BYTES)
             .map_err(|e| LoadError::Config(format!("Failed to load tokenizer: {}", e)))?;
 
         Ok((model, tokenizer))
