@@ -1,0 +1,147 @@
+mod embedding;
+mod loader;
+mod model;
+mod pooling;
+mod tokenize;
+
+// pub use embedding::*;
+// pub use loader::*;
+// pub use model::*;
+// pub use pooling::*;
+// pub use tokenize::*;
+use crate::common::SharedResource;
+use burn::backend::Wgpu;
+use burn::backend::ndarray::NdArray;
+use burn::tensor::Tensor;
+use burn::tensor::linalg::cosine_similarity;
+use model::MiniLmModel;
+use pooling::{mean_pooling, normalize_l2};
+use tokenize::tokenize_batch;
+use tokenizers::Tokenizer;
+type B = Wgpu<f32>;
+use anyhow;
+use std::sync::{Arc, Mutex, OnceLock};
+
+struct BurnTokenizer {
+    tokenizer: Tokenizer,
+}
+type EmbeddingModel = OnceLock<Arc<Mutex<MiniLmModel<B>>>>;
+
+static BURN_MODEL: EmbeddingModel = OnceLock::new();
+type EmbeddingTokenizer = OnceLock<Arc<BurnTokenizer>>;
+static BURN_TOKENIZER: EmbeddingTokenizer = OnceLock::new();
+
+impl SharedResource<Mutex<MiniLmModel<B>>> for EmbeddingModel {
+    fn get_resource(&self) -> anyhow::Result<Arc<Mutex<MiniLmModel<B>>>> {
+        let resource = self.get();
+        match resource {
+            // This is extremely expenseive - need to figure out the Arc issue.
+            Some(t) => Ok(Arc::clone(t)),
+            None => return Err(anyhow::anyhow!("Embedding model not yet loaded.")),
+        }
+    }
+    fn init_resource(&self) -> anyhow::Result<()> {
+        let device = Default::default();
+        println!("Loading model...");
+        let (model, _tokenizer) = MiniLmModel::<B>::pretrained(&device, Default::default(), None)?;
+        let _ = BURN_MODEL.set(Arc::new(Mutex::new(model)));
+        Ok(())
+    }
+    fn is_initialised(&self) -> bool {
+        let resource = self.get_resource();
+        match resource {
+            Ok(_) => return true,
+            Err(_) => return false,
+        }
+    }
+}
+impl SharedResource<BurnTokenizer> for EmbeddingTokenizer {
+    fn get_resource(&self) -> anyhow::Result<std::sync::Arc<BurnTokenizer>> {
+        let resource = self.get();
+        match resource {
+            Some(t) => return Ok(t.clone()),
+            None => return Err(anyhow::anyhow!("Model not yet loaded.")),
+        }
+    }
+    fn init_resource(&self) -> anyhow::Result<()> {
+        let device = Default::default();
+        println!("Loading model...");
+        let (_model, tokenizer) = MiniLmModel::<B>::pretrained(&device, Default::default(), None)?;
+        let _ = BURN_TOKENIZER.set(Arc::new(BurnTokenizer { tokenizer }));
+        Ok(())
+    }
+    fn is_initialised(&self) -> bool {
+        let resource = self.get_resource();
+        match resource {
+            Ok(_) => return true,
+            Err(_) => return false,
+        }
+    }
+}
+pub fn run_burn() -> Result<(), Box<dyn std::error::Error>> {
+    let device = Default::default();
+
+    // Load pretrained model and tokenizer (downloads from HuggingFace)
+    println!("Loading model...");
+    // let (model, tokenizer) = MiniLmModel::<B>::pretrained(&device, Default::default(), None)?;
+    BURN_MODEL.init_resource()?;
+    let model_arc = BURN_MODEL.get_resource()?;
+    let mut model = model_arc
+        .lock()
+        .map_err(|_| anyhow::anyhow!("Model mutex poisoned"))?;
+    BURN_TOKENIZER.init_resource()?;
+    let tokenizer = &BURN_TOKENIZER.get_resource()?;
+
+    // Example sentences
+    let sentences = vec![
+        "This is an example sentence.",
+        "Each sentence is converted to a vector.",
+        "Rust is a systems programming language.",
+    ];
+
+    println!("\nEncoding {} senences...", sentences.len());
+
+    // Tokenize and prepare input tensors
+    let (input_ids, attention_mask) =
+        tokenize_batch::<B>(&tokenizer.tokenizer, &sentences, &device);
+
+    println!("Input shape: {:?}", input_ids.dims());
+
+    // Forward pass
+    println!("Running inference...");
+    let output = model.forward(input_ids, attention_mask.clone(), None);
+
+    // Mean pooling + L2 normalize (sentence-transformers default)
+    let embeddings = mean_pooling(output.hidden_states, attention_mask);
+    let embeddings = normalize_l2(embeddings);
+
+    let [_, hidden_size] = embeddings.dims();
+    println!("\nSentence embeddings shape: {:?}", embeddings.dims());
+
+    // Print embeddings (first 5 dimensions of each)
+    let embeddings_data = embeddings.to_data();
+    for (i, sentence) in sentences.iter().enumerate() {
+        let start = i * hidden_size;
+        let values: Vec<f32> = (0..5)
+            .map(|j| embeddings_data.as_slice::<f32>().unwrap()[start + j])
+            .collect();
+        println!("\n\"{}\"", sentence);
+        println!("  First 5 dims: {:?}...", values);
+    }
+
+    // Compute cosine similarity between sentences
+    let emb0: Tensor<B, 1> = embeddings.clone().slice([0..1, 0..hidden_size]).squeeze();
+    let emb1: Tensor<B, 1> = embeddings.clone().slice([1..2, 0..hidden_size]).squeeze();
+    let emb2: Tensor<B, 1> = embeddings.clone().slice([2..3, 0..hidden_size]).squeeze();
+
+    let sim_01: f32 = cosine_similarity(emb0.clone(), emb1.clone(), 0, None).into_scalar();
+    let sim_02: f32 = cosine_similarity(emb0, emb2.clone(), 0, None).into_scalar();
+    let sim_12: f32 = cosine_similarity(emb1, emb2, 0, None).into_scalar();
+
+    println!("\nCosine similarities:");
+    println!("  Sentence 0 vs 1: {:.4}", sim_01);
+    println!("  Sentence 0 vs 2: {:.4}", sim_02);
+    println!("  Sentence 1 vs 2: {:.4}", sim_12);
+
+    Ok(())
+}

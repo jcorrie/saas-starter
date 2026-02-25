@@ -1,13 +1,14 @@
 use anyhow;
 
+use crate::common::SharedResource;
 use anyhow::{Error as E, Result};
 use candle_core::{D, DType, Tensor};
 use candle_nn::VarBuilder;
 use candle_transformers::models::bert::{BertModel, Config};
-use js_sys;
+use web_time;
+// use js_sys;
 use std::sync::{Arc, OnceLock};
 use tokenizers::Tokenizer;
-use web_sys::console;
 
 type EmbeddingTokenizer = OnceLock<Arc<Tokenizer>>;
 type EmbeddingModel = OnceLock<Arc<BertModel>>;
@@ -18,11 +19,19 @@ pub static TOKENIZER: EmbeddingTokenizer = OnceLock::new();
 static CONFIG_BYTES: &[u8] = include_bytes!("../all-MiniLM-L6-v2/config.json");
 static MODEL_BYTES: &[u8] = include_bytes!("../all-MiniLM-L6-v2/model.safetensors");
 static TOKENIZER_BYTES: &[u8] = include_bytes!("../all-MiniLM-L6-v2/tokenizer.json");
-
-pub trait SharedResource<T> {
-    fn init_resource(&self) -> Result<()>;
-    fn get_resource(&self) -> Result<Arc<T>>;
-    fn is_initialised(&self) -> bool;
+/// Cross-platform logging macro: uses web_sys::console on wasm32, println! otherwise.
+#[macro_export]
+macro_rules! log {
+    ($($arg:tt)*) => {
+        #[cfg(target_arch = "wasm32")]
+        {
+            unsafe { web_sys::console::log_1(&format!($($arg)*).into()) };
+        }
+        #[cfg(not(target_arch = "wasm32"))]
+        {
+            println!($($arg)*);
+        }
+    };
 }
 
 impl SharedResource<BertModel> for EmbeddingModel {
@@ -86,7 +95,7 @@ fn div_l2_norm(v: &Tensor) -> Result<Tensor> {
 }
 
 pub fn embed_batch(texts: &[&str]) -> Result<Tensor> {
-    let t0 = js_sys::Date::now();
+    let t0 = web_time::Instant::now();
     let device = &MODEL.get_resource()?.device;
 
     let encodings = TOKENIZER
@@ -94,8 +103,8 @@ pub fn embed_batch(texts: &[&str]) -> Result<Tensor> {
         .encode_batch(texts.to_vec(), true)
         .map_err(E::msg)?;
 
-    console::log_1(&format!("tokenize: {}ms", js_sys::Date::now() - t0).into());
-    let t1 = js_sys::Date::now();
+    log!("tokenize: {:?}ms", web_time::Instant::now() - t0);
+    let t1 = web_time::Instant::now();
     let input_ids = Tensor::stack(
         &encodings
             .iter()
@@ -119,17 +128,17 @@ pub fn embed_batch(texts: &[&str]) -> Result<Tensor> {
             .collect::<Result<Vec<_>, _>>()?,
         0,
     )?;
-    console::log_1(&format!("forward: {}ms", js_sys::Date::now() - t1).into());
-    console::log_1(&format!("tensor prep: {}ms", js_sys::Date::now() - t1).into());
-    let t2 = js_sys::Date::now();
-    console::log_1(&format!("simd128: {}", candle_core::utils::with_simd128()).into());
+    log!("forward: {:?}ms", web_time::Instant::now() - t1);
+    let t2 = web_time::Instant::now();
+    log!("tensor prep: {:?}ms", web_time::Instant::now() - t2);
+    log!("simd128: {:?}", candle_core::utils::with_simd128());
     let hidden_states =
         MODEL
             .get_resource()?
             .forward(&input_ids, &token_type_ids, Some(&attention_mask))?;
 
-    console::log_1(&format!("actual forward: {}ms", js_sys::Date::now() - t2).into());
-    let t3 = js_sys::Date::now();
+    log!("actual forward: {:?}ms", web_time::Instant::now() - t2);
+    let t3 = web_time::Instant::now();
 
     // Mean pooling over non-padding tokens
     let mask = attention_mask.unsqueeze(2)?.to_dtype(DType::F32)?;
@@ -139,7 +148,7 @@ pub fn embed_batch(texts: &[&str]) -> Result<Tensor> {
     let pooled = summed.broadcast_div(&counts)?;
     let result = div_l2_norm(&pooled)?;
 
-    console::log_1(&format!("pooling: {}ms", js_sys::Date::now() - t3).into());
+    log!("pooling: {:?}ms", web_time::Instant::now() - t3);
 
     Ok(result)
 }

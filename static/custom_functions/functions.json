@@ -84,7 +84,7 @@
 				},
 				{
 					"description": "Second strong for comparison.",
-					"name": "textw",
+					"name": "text2",
 					"type": "string"
 				}
 			],

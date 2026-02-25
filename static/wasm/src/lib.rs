@@ -1,11 +1,12 @@
 use wasm_bindgen::prelude::*;
+pub mod common;
 mod regex_example;
 use regex_example::extract;
 use web_sys::console;
+pub mod burn;
 pub mod candle_embed;
+use crate::common::SharedResource;
 use serde_wasm_bindgen::to_value;
-
-use crate::candle_embed::SharedResource;
 
 #[wasm_bindgen]
 extern "C" {
