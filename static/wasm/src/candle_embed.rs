@@ -1,5 +1,5 @@
 use crate::combi_log;
-use crate::common::SharedResource;
+use crate::common::{EmbeddingService, SharedResource};
 use anyhow;
 use anyhow::{Error as E, Result};
 use candle_core::{D, DType, Tensor};
@@ -143,4 +143,62 @@ pub fn embed_batch(texts: &[&str]) -> Result<Tensor> {
 pub fn cosine_similarity(a: &Tensor, b: &Tensor) -> Result<f32> {
     let score = (a * b)?.sum_all()?;
     Ok(score.to_scalar::<f32>()?)
+}
+
+static CANDLE_EMBEDDING_PROVIDER: OnceLock<CandleEmbeddingProvider> = OnceLock::new();
+
+pub struct CandleEmbeddingProvider {
+    embedding_model: Arc<BertModel>,
+    tokenizer: Arc<Tokenizer>,
+}
+
+impl CandleEmbeddingProvider {
+    pub fn init() -> Result<()> {
+        MODEL.init_resource()?;
+        combi_log!("Init burn model");
+        TOKENIZER.init_resource()?;
+        combi_log!("Init burn tokenizer");
+        let model_arc = MODEL.get_resource()?;
+        let tokenizer = TOKENIZER.get_resource()?;
+        let embedding_provider = CandleEmbeddingProvider {
+            embedding_model: model_arc,
+            tokenizer,
+        };
+        combi_log!("Got burn resources");
+        let _ = CANDLE_EMBEDDING_PROVIDER.set(embedding_provider);
+        Ok(())
+    }
+}
+impl EmbeddingService for CandleEmbeddingProvider {
+    fn similarity_one_to_one(&self, text1: &str, text2: &str) -> Result<f32> {
+        combi_log!("Starting");
+        let model = MODEL.clone();
+        if !model.is_initialised() {
+            combi_log!("Initialising model...");
+            if let Err(e) = model.init_resource() {
+                combi_log!("Model init failed: {e}");
+                return Err(e);
+            }
+            combi_log!("Model initialised.");
+        }
+        let tokenizer = TOKENIZER.clone();
+        if !tokenizer.is_initialised() {
+            combi_log!("Initialising tokenizer...");
+            if let Err(e) = tokenizer.init_resource() {
+                return Err(e);
+            }
+            combi_log!("Tokenizer initialised.");
+        }
+
+        let embeddings = match embed_batch(&[text1, text2]) {
+            Ok(e) => e,
+            Err(e) => {
+                return Err(e);
+            }
+        };
+        let a = embeddings.get(0).expect("Can't get first embedding");
+        let b = embeddings.get(1).expect("Can't get second embedding");
+        combi_log!("end");
+        cosine_similarity(&a, &b)
+    }
 }
