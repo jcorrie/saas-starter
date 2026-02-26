@@ -1,6 +1,6 @@
-use anyhow;
-
+use crate::combi_log;
 use crate::common::SharedResource;
+use anyhow;
 use anyhow::{Error as E, Result};
 use candle_core::{D, DType, Tensor};
 use candle_nn::VarBuilder;
@@ -20,19 +20,6 @@ static CONFIG_BYTES: &[u8] = include_bytes!("../all-MiniLM-L6-v2/config.json");
 static MODEL_BYTES: &[u8] = include_bytes!("../all-MiniLM-L6-v2/model.safetensors");
 static TOKENIZER_BYTES: &[u8] = include_bytes!("../all-MiniLM-L6-v2/tokenizer.json");
 /// Cross-platform logging macro: uses web_sys::console on wasm32, println! otherwise.
-#[macro_export]
-macro_rules! log {
-    ($($arg:tt)*) => {
-        #[cfg(target_arch = "wasm32")]
-        {
-            unsafe { web_sys::console::log_1(&format!($($arg)*).into()) };
-        }
-        #[cfg(not(target_arch = "wasm32"))]
-        {
-            println!($($arg)*);
-        }
-    };
-}
 
 impl SharedResource<BertModel> for EmbeddingModel {
     fn init_resource(&self) -> Result<()> {
@@ -103,7 +90,7 @@ pub fn embed_batch(texts: &[&str]) -> Result<Tensor> {
         .encode_batch(texts.to_vec(), true)
         .map_err(E::msg)?;
 
-    log!("tokenize: {:?}ms", web_time::Instant::now() - t0);
+    combi_log!("tokenize: {:?}ms", web_time::Instant::now() - t0);
     let t1 = web_time::Instant::now();
     let input_ids = Tensor::stack(
         &encodings
@@ -128,16 +115,16 @@ pub fn embed_batch(texts: &[&str]) -> Result<Tensor> {
             .collect::<Result<Vec<_>, _>>()?,
         0,
     )?;
-    log!("forward: {:?}ms", web_time::Instant::now() - t1);
+    combi_log!("forward: {:?}ms", web_time::Instant::now() - t1);
     let t2 = web_time::Instant::now();
-    log!("tensor prep: {:?}ms", web_time::Instant::now() - t2);
-    log!("simd128: {:?}", candle_core::utils::with_simd128());
+    combi_log!("tensor prep: {:?}ms", web_time::Instant::now() - t2);
+    combi_log!("simd128: {:?}", candle_core::utils::with_simd128());
     let hidden_states =
         MODEL
             .get_resource()?
             .forward(&input_ids, &token_type_ids, Some(&attention_mask))?;
 
-    log!("actual forward: {:?}ms", web_time::Instant::now() - t2);
+    combi_log!("actual forward: {:?}ms", web_time::Instant::now() - t2);
     let t3 = web_time::Instant::now();
 
     // Mean pooling over non-padding tokens
@@ -148,7 +135,7 @@ pub fn embed_batch(texts: &[&str]) -> Result<Tensor> {
     let pooled = summed.broadcast_div(&counts)?;
     let result = div_l2_norm(&pooled)?;
 
-    log!("pooling: {:?}ms", web_time::Instant::now() - t3);
+    combi_log!("pooling: {:?}ms", web_time::Instant::now() - t3);
 
     Ok(result)
 }
