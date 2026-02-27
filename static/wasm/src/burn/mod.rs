@@ -58,16 +58,21 @@ impl EmbeddingService for BurnEmbeddingProvider {
         let model_arc = BURN_MODEL.get_resource()?;
 
         let t1 = web_time::Instant::now();
-        let model = model_arc
-            .lock()
-            .map_err(|_| anyhow::anyhow!("Model mutex poisoned"))?;
-        let output = model.forward(input_ids, attention_mask.clone(), None);
-        let t2 = web_time::Instant::now();
 
-        // Mean pooling + L2 normalize (sentence-transformers default)
-        let embeddings = mean_pooling(output.hidden_states, attention_mask);
-        let embeddings = normalize_l2(embeddings);
+        // Scope the lock so it's dropped BEFORE any .await
+        let (embeddings, t2, t3) = {
+            let model = model_arc
+                .lock()
+                .map_err(|_| anyhow::anyhow!("Model mutex poisoned"))?;
+            let output = model.forward(input_ids, attention_mask.clone(), None);
+            let t2 = web_time::Instant::now();
 
+            // Mean pooling + L2 normalize (sentence-transformers default)
+            let embeddings = mean_pooling(output.hidden_states, attention_mask);
+            let embeddings = normalize_l2(embeddings);
+            let t3 = web_time::Instant::now();
+            (embeddings, t2, t3)
+        }; // <-- Mutex guard dropped here, BEFORE the .await below
         let [_, hidden_size] = embeddings.dims();
         let t3 = web_time::Instant::now();
         combi_log!("\nSentence embeddings shape: {:?}", embeddings.dims());

@@ -1,5 +1,6 @@
 use wasm_bindgen::prelude::*;
 pub mod common;
+pub mod queue;
 mod regex_example;
 use regex_example::extract;
 use web_sys::console;
