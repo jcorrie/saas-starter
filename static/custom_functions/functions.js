@@ -1,6 +1,6 @@
 /* global Excel */
 
-import init, { greet, regex_extract, similarity_one_to_one } from '../wasm/pkg/excel_embed.js';
+import init, { greet, regex_extract } from '../wasm/pkg/excel_embed.js';
 
 function getGlobal() {
 	return typeof self !== 'undefined'

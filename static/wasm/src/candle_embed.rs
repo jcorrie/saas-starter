@@ -170,7 +170,7 @@ impl CandleEmbeddingProvider {
     }
 }
 impl EmbeddingService for CandleEmbeddingProvider {
-    fn similarity_one_to_one(&self, text1: &str, text2: &str) -> Result<f32> {
+    async fn similarity_one_to_one(&self, text1: &str, text2: &str) -> Result<f32> {
         combi_log!("Starting");
         let model = MODEL.clone();
         if !model.is_initialised() {

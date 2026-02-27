@@ -13,7 +13,7 @@ use crate::combi_log;
 use crate::common::{EmbeddingService, SharedResource};
 use burn::backend::ndarray::NdArray;
 use burn::backend::ndarray::NdArrayDevice;
-use burn::backend::wgpu::WgpuDevice;
+use burn::backend::wgpu::{WgpuDevice, graphics::WebGpu, init_setup_async};
 use burn::tensor::Tensor;
 use burn::tensor::linalg::cosine_similarity;
 use burn::{backend::Wgpu, tensor::Device};
@@ -21,7 +21,7 @@ use model::MiniLmModel;
 use pooling::{mean_pooling, normalize_l2};
 use tokenize::tokenize_batch;
 use tokenizers::Tokenizer;
-type B = NdArray<f32>;
+type B = Wgpu<f32>;
 use anyhow;
 use anyhow::Result;
 use std::sync::{Arc, Mutex, OnceLock};
@@ -38,10 +38,10 @@ static BURN_TOKENIZER: EmbeddingTokenizer = OnceLock::new();
 pub struct BurnEmbeddingProvider {
     embedding_model: Arc<Mutex<MiniLmModel<B>>>,
     tokenizer: Arc<BurnTokenizer>,
-    device: NdArrayDevice,
+    device: WgpuDevice,
 }
 impl EmbeddingService for BurnEmbeddingProvider {
-    fn similarity_one_to_one(&self, text1: &str, text2: &str) -> Result<f32> {
+    async fn similarity_one_to_one(&self, text1: &str, text2: &str) -> Result<f32> {
         // Example sentences
         let sentences = vec![text1, text2];
 
@@ -74,7 +74,9 @@ impl EmbeddingService for BurnEmbeddingProvider {
 
         let emb0: Tensor<B, 1> = embeddings.clone().slice([0..1, 0..hidden_size]).squeeze();
         let emb1: Tensor<B, 1> = embeddings.clone().slice([1..2, 0..hidden_size]).squeeze();
-        let sim_01: f32 = cosine_similarity(emb0.clone(), emb1.clone(), 0, None).into_scalar();
+        let sim_01: f32 = cosine_similarity(emb0.clone(), emb1.clone(), 0, None)
+            .into_scalar_async()
+            .await?;
         combi_log!("{}", format!("{:?}, {:?}, {:?}, {:?}", t0, t1, t2, t3));
         Ok(sim_01)
     }
@@ -95,6 +97,37 @@ impl BurnEmbeddingProvider {
         };
         combi_log!("Got burn resources");
         let _ = BURN_EMBEDDING_PROVIDER.set(embedding_provider);
+        Ok(())
+    }
+    pub async fn init_async() -> Result<()> {
+        let device = WgpuDevice::default();
+
+        // This is the only part that MUST be async on WASM:
+        // it calls navigator.gpu.requestAdapter() + requestDevice()
+        combi_log!("Initializing WebGPU device...");
+        init_setup_async::<WebGpu>(&device, Default::default()).await;
+        combi_log!("WebGPU device ready");
+
+        // Now load model + tokenizer (only once!)
+        combi_log!("Loading model weights...");
+        let (model, tokenizer) = MiniLmModel::<B>::pretrained_from_bytes(&device)
+            .map_err(|e| anyhow::anyhow!("{}", e))?;
+        combi_log!("Model loaded");
+
+        let _ = BURN_MODEL.set(Arc::new(Mutex::new(model)));
+        let _ = BURN_TOKENIZER.set(Arc::new(BurnTokenizer { tokenizer }));
+
+        let model_arc = BURN_MODEL.get().unwrap().clone();
+        let tokenizer_arc = BURN_TOKENIZER.get().unwrap().clone();
+
+        let embedding_provider = BurnEmbeddingProvider {
+            embedding_model: model_arc,
+            tokenizer: tokenizer_arc,
+            device,
+        };
+
+        let _ = BURN_EMBEDDING_PROVIDER.set(embedding_provider);
+        combi_log!("Burn embedding provider ready");
         Ok(())
     }
 }

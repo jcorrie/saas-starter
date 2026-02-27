@@ -24,25 +24,26 @@ pub fn regex_extract(pattern: &str, text: &str) -> JsValue {
     let result = extract(pattern, text);
     to_value(&result).unwrap()
 }
-#[wasm_bindgen(start)]
-pub fn loan_model() {
+/// Initialize the model — async because WebGPU device setup is async.
+/// Call `await init_model()` from JS before using similarity_one_to_one.
+#[wasm_bindgen]
+pub async fn init_model() {
     combi_log!("Starting to load model");
-    let model_load = BurnEmbeddingProvider::init();
-    if model_load.is_err() {
-        combi_log!("Error loading embeding provider");
-    } else {
-        combi_log!("Model initialised.");
+    match BurnEmbeddingProvider::init_async().await {
+        Ok(()) => combi_log!("Model initialised."),
+        Err(e) => combi_log!("Error loading embedding provider: {}", e),
     }
 }
 #[wasm_bindgen]
-pub fn similarity_one_to_one(text1: &str, text2: &str) -> f32 {
+pub async fn similarity_one_to_one(text1: &str, text2: &str) -> f32 {
     console::log_1(&"Starting".into());
     let provider = burn::BURN_EMBEDDING_PROVIDER
         .get()
         .expect("Can't read provider");
     console::log_1(&"Loaded provider".into());
-    let similarity = provider
+    let similarity: f32 = provider
         .similarity_one_to_one(text1, text2)
+        .await
         .expect("Error  retrieving similarity");
     console::log_1(&similarity.into());
     similarity

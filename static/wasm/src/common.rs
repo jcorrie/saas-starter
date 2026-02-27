@@ -13,19 +13,21 @@ pub trait SharedResource<T> {
 }
 
 pub trait EmbeddingService: Sized {
-    fn similarity_one_to_one(&self, text1: &str, text2: &str) -> Result<f32>;
+    async fn similarity_one_to_one(&self, text1: &str, text2: &str) -> Result<f32>;
 }
 
+#[cfg(target_arch = "wasm32")]
 #[macro_export]
 macro_rules! combi_log {
     ($($arg:tt)*) => {
-        #[cfg(target_arch = "wasm32")]
-        {
-            unsafe { web_sys::console::log_1(&format!($($arg)*).into()) };
-        }
-        #[cfg(not(target_arch = "wasm32"))]
-        {
-            println!($($arg)*);
-        }
+        web_sys::console::log_1(&format!($($arg)*).into())
+    };
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+#[macro_export]
+macro_rules! combi_log {
+    ($($arg:tt)*) => {
+        println!($($arg)*)
     };
 }
