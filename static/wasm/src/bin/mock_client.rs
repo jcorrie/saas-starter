@@ -2,7 +2,7 @@ use anyhow::Result;
 use excel_embed::burn;
 use excel_embed::burn::{BURN_EMBEDDING_PROVIDER, BurnEmbeddingProvider};
 use excel_embed::common::EmbeddingService;
-use excel_embed::queue::{EmbeddingRequest, EmbeddingRequestKind, Queue};
+use excel_embed::queue::{EmbeddingRequest, Queue};
 use rand::rngs::StdRng;
 use rand::seq::IndexedRandom;
 use rand::{Rng, SeedableRng};
@@ -104,119 +104,64 @@ async fn main() -> Result<()> {
     println!("=== Mock Client — Queue Stress Test ===\n");
 
     let queue = Arc::new(Mutex::new(Queue::new()));
-    REQUEST_QUEUE.set(queue);
+    let _ = REQUEST_QUEUE.set(queue);
 
     // ---------- producer task ----------
     tokio::spawn(async move {
         let mut rng = StdRng::from_os_rng();
-        let mut next_id: u64 = 0;
 
-        // Dump 5 rounds of random chunks (3–10 requests each)
-        for round in 1..=5 {
-            let chunk_size = rng.random_range(3..=10);
-            let mut chunk: Vec<EmbeddingRequest> = Vec::with_capacity(chunk_size);
+        for (i, round) in (1..=25).enumerate() {
+            let &(text1, text2) = SENTENCE_PAIRS.choose(&mut rng).unwrap();
+            let request = EmbeddingRequest {
+                id: i as u64,
+                text1: text1.to_string(),
+                text2: text2.to_string(),
+            };
 
-            for _ in 0..chunk_size {
-                let &(text1, text2) = SENTENCE_PAIRS.choose(&mut rng).unwrap();
-                chunk.push(EmbeddingRequest {
-                    id: next_id,
-                    kind: EmbeddingRequestKind::OneToOne {
-                        text1: text1.to_string(),
-                        text2: text2.to_string(),
-                    },
-                });
-                next_id += 1;
-            }
-
-            {
-                let mut q = REQUEST_QUEUE
-                    .get()
-                    .expect("Queue not initialised")
-                    .lock()
-                    .unwrap();
-                println!(
-                    "[producer] round {round}: pushing {chunk_size} requests  (queue len before: {})",
-                    q.len()
-                );
-                for req in &chunk {
-                    match &req.kind {
-                        EmbeddingRequestKind::OneToOne { text1, text2 } => {
-                            println!(
-                                "           id={:>3}  \"{}\" ↔ \"{}\"",
-                                req.id,
-                                truncate(text1, 40),
-                                truncate(text2, 40),
-                            );
-                        }
-                    }
-                }
-                q.push_many(chunk);
-                println!("           queue len after: {}\n", q.len());
-            }
+            similarity_one_to_one(request).await;
 
             // Simulate a short delay between bursts
             let delay_ms = rng.random_range(50..=300);
             sleep(Duration::from_millis(delay_ms)).await;
         }
-
-        println!("[producer] done — submitted {} total requests\n", next_id);
-        next_id
     });
 
     // ---------- consumer task ----------
-    tokio::spawn(async move {
-        loop {
-            let batch = {
-                REQUEST_QUEUE
-                    .get()
-                    .expect("Queue not initialized")
-                    .lock()
-                    .expect("Queue mutex poisoned")
-                    .next_batch()
-            };
+    // tokio::spawn(async move {
+    //     loop {
+    //         let batch = {
+    //             REQUEST_QUEUE
+    //                 .get()
+    //                 .expect("Queue not initialized")
+    //                 .lock()
+    //                 .expect("Queue mutex poisoned")
+    //                 .next_batch()
+    //         };
 
-            match batch {
-                Some(batch) => {
-                    println!("[consumer] processing batch of {} requests", batch.len());
-                    for req in &batch {
-                        match &req.kind {
-                            EmbeddingRequestKind::OneToOne { text1, text2 } => {
-                                // Simulate inference latency
-                                sleep(Duration::from_millis(20)).await;
+    //         match batch {
+    //             Some(batch) => {
+    //                 println!("[consumer] processing batch of {} requests", batch.len());
+    //                 for req in &batch {
+    //                     // Simulate inference latency
+    //                     sleep(Duration::from_millis(20)).await;
 
-                                let score = similarity_one_to_one(text1, text2).await;
-                                println!(
-                                    "           id={:>3}  score={:.4}  \"{}\" ↔ \"{}\"",
-                                    req.id,
-                                    score,
-                                    truncate(text1, 35),
-                                    truncate(text2, 35),
-                                );
-                            }
-                        }
-                    }
-                    println!();
-                }
-                None => {
-                    // Nothing in queue — poll again after a short sleep
-                    sleep(Duration::from_millis(50)).await;
-                }
-            }
-        }
-    });
+    //                     let score = similarity_one_to_one(req.clone()).await;
+    //                     println!(
+    //                         "           id={:>3}  score={:.4}  \"{}\" ↔ \"",
+    //                         req.id, score, req,
+    //                     );
+    //                 }
+    //                 println!();
+    //             }
+    //             None => {
+    //                 // Nothing in queue — poll again after a short sleep
+    //                 sleep(Duration::from_millis(50)).await;
+    //             }
+    //         }
+    //     }
+    // });
     Ok(())
 }
-
-/// Truncate a string for display, appending "…" if it was longer.
-fn truncate(s: &str, max_chars: usize) -> String {
-    if s.chars().count() <= max_chars {
-        s.to_string()
-    } else {
-        let truncated: String = s.chars().take(max_chars.saturating_sub(1)).collect();
-        format!("{truncated}…")
-    }
-}
-
 pub async fn init_model() {
     dbg!("Starting to load model");
     match BurnEmbeddingProvider::init_async().await {
@@ -228,13 +173,23 @@ pub async fn init_model() {
         }
     };
 }
-pub async fn similarity_one_to_one(text1: &str, text2: &str) -> f32 {
+pub async fn similarity_one_to_one(request: EmbeddingRequest) -> f32 {
     let provider = burn::BURN_EMBEDDING_PROVIDER
         .get()
         .expect("Can't read provider");
     let similarity: f32 = provider
-        .similarity_one_to_one(text1, text2)
+        .similarity_one_to_one(&request.text1, &request.text2)
         .await
         .expect("Error  retrieving similarity");
+    REQUEST_QUEUE.get().unwrap().lock().unwrap().push(request);
+    let current_batch_size = REQUEST_QUEUE
+        .get()
+        .unwrap()
+        .lock()
+        .unwrap()
+        .current_batch_size();
+    if current_batch_size >= REQUEST_QUEUE.get().unwrap().lock().unwrap().batch_size {
+        todo!();
+    };
     similarity
 }

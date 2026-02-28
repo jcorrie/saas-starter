@@ -170,6 +170,12 @@ impl CandleEmbeddingProvider {
     }
 }
 impl EmbeddingService for CandleEmbeddingProvider {
+    async fn similarity_batch(
+        &self,
+        _requests: Vec<crate::queue::EmbeddingRequest>,
+    ) -> Result<Vec<f32>> {
+        todo!()
+    }
     async fn similarity_one_to_one(&self, text1: &str, text2: &str) -> Result<f32> {
         combi_log!("Starting");
         let model = MODEL.clone();

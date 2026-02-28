@@ -1,4 +1,5 @@
 use std::collections::VecDeque;
+use std::fmt;
 
 const BATCH_SIZE: usize = 3;
 
@@ -8,13 +9,14 @@ pub struct EmbeddingRequest {
     /// Unique identifier so the caller can match responses back to requests.
     pub id: u64,
     /// The kind of work to perform.
-    pub kind: EmbeddingRequestKind,
-}
-
-#[derive(Debug, Clone)]
-pub enum EmbeddingRequestKind {
-    /// Compare two sentences and return a similarity score.
-    OneToOne { text1: String, text2: String },
+    pub text1: String,
+    pub text2: String,
+} // Implement `Display` for `MinMax`.
+impl fmt::Display for EmbeddingRequest {
+    fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
+        // Use `self.number` to refer to each positional data point.
+        write!(f, "({}, {})", self.text1, self.text2)
+    }
 }
 
 /// Result of a completed embedding request.
@@ -32,7 +34,7 @@ pub enum EmbeddingResult {
 
 pub struct Queue {
     requests: VecDeque<EmbeddingRequest>,
-    batch_size: usize,
+    pub batch_size: usize,
 }
 
 impl Queue {
@@ -52,7 +54,7 @@ impl Queue {
         self.requests.extend(values);
     }
 
-    pub fn len(&self) -> usize {
+    pub fn current_batch_size(&self) -> usize {
         self.requests.len()
     }
 

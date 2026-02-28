@@ -11,9 +11,12 @@ mod tokenize;
 // pub use tokenize::*;
 use crate::combi_log;
 use crate::common::{EmbeddingService, SharedResource};
+use crate::queue::{EmbeddingRequest, EmbeddingResponse, EmbeddingResult};
 use burn::backend::ndarray::NdArray;
 use burn::backend::ndarray::NdArrayDevice;
-use burn::backend::wgpu::{WgpuDevice, graphics::WebGpu, init_setup_async, graphics::AutoGraphicsApi};
+use burn::backend::wgpu::{
+    WgpuDevice, graphics::AutoGraphicsApi, graphics::WebGpu, init_setup_async,
+};
 use burn::tensor::Tensor;
 use burn::tensor::linalg::cosine_similarity;
 use burn::{backend::Wgpu, tensor::Device};
@@ -40,7 +43,87 @@ pub struct BurnEmbeddingProvider {
     tokenizer: Arc<BurnTokenizer>,
     device: WgpuDevice,
 }
+pub struct EmbeddingIntermediateRepresentation {
+    id: u64,
+    emb1: Tensor<B, 1>,
+
+    emb2: Tensor<B, 1>,
+}
 impl EmbeddingService for BurnEmbeddingProvider {
+    async fn similarity_batch(
+        &self,
+        requests: Vec<EmbeddingRequest>,
+    ) -> Result<Vec<EmbeddingResponse>> {
+        let similarity_pairs: Vec<&str> = requests
+            .iter()
+            .flat_map(|x| [x.text1.as_str(), x.text2.as_str()])
+            .collect();
+        let num_sentences = &similarity_pairs.len();
+
+        // Tokenize and prepare input tensors
+        let (input_ids, attention_mask) =
+            tokenize_batch::<B>(&self.tokenizer.tokenizer, &similarity_pairs, &self.device);
+
+        combi_log!("Input shape: {:?}", input_ids.dims());
+
+        // Forward pasjs
+        let t0 = web_time::Instant::now();
+        combi_log!("Running inference...");
+
+        let model_arc = BURN_MODEL.get_resource()?;
+
+        let t1 = web_time::Instant::now();
+
+        // Scope the lock so it's dropped BEFORE any .await
+        let (embeddings, t2, t3) = {
+            let model = model_arc
+                .lock()
+                .map_err(|_| anyhow::anyhow!("Model mutex poisoned"))?;
+            let output = model.forward(input_ids, attention_mask.clone(), None);
+            let t2 = web_time::Instant::now();
+
+            // Mean pooling + L2 normalize (sentence-transformers default)
+            let embeddings = mean_pooling(output.hidden_states, attention_mask);
+            let embeddings = normalize_l2(embeddings);
+            let t3 = web_time::Instant::now();
+            (embeddings, t2, t3)
+        }; // <-- Mutex guard dropped here, BEFORE the .await below
+        let [_, hidden_size] = embeddings.dims();
+        let t3 = web_time::Instant::now();
+        combi_log!("\nSentence embeddings shape: {:?}", embeddings.dims());
+        let mut squeezed_embeddings: Vec<Tensor<B, 1>> = Vec::with_capacity(*num_sentences);
+        for i in 0..*num_sentences {
+            let embedding: Tensor<B, 1> = embeddings
+                .clone()
+                .slice([i..i + 1, 0..hidden_size])
+                .squeeze();
+            squeezed_embeddings.push(embedding);
+        }
+
+        let intermediate_rep: Vec<EmbeddingIntermediateRepresentation> = squeezed_embeddings
+            .chunks(2)
+            .zip(requests.iter())
+            .map(|(embs, req)| EmbeddingIntermediateRepresentation {
+                id: req.id,
+                emb1: embs.get(0).expect("Can't find emb").clone(),
+                emb2: embs.get(1).expect("Can't find emb").clone(),
+            })
+            .collect();
+        let mut responses: Vec<EmbeddingResponse> = Vec::new();
+        for run in intermediate_rep.into_iter() {
+            let sim_01: f32 = cosine_similarity(run.emb1, run.emb2, 0, None)
+                .into_scalar_async()
+                .await?;
+            let response = EmbeddingResponse {
+                id: run.id,
+                result: EmbeddingResult::Similarity(sim_01),
+            };
+            responses.push(response);
+        }
+
+        combi_log!("{}", format!("{:?}, {:?}, {:?}, {:?}", t0, t1, t2, t3));
+        Ok(responses)
+    }
     async fn similarity_one_to_one(&self, text1: &str, text2: &str) -> Result<f32> {
         // Example sentences
         let sentences = vec![text1, text2];

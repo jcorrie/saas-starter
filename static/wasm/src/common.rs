@@ -1,3 +1,4 @@
+use crate::queue::{EmbeddingRequest, EmbeddingResponse, EmbeddingResult};
 use anyhow::Result;
 use std::sync::Arc;
 
@@ -14,6 +15,10 @@ pub trait SharedResource<T> {
 
 pub trait EmbeddingService: Sized {
     async fn similarity_one_to_one(&self, text1: &str, text2: &str) -> Result<f32>;
+    async fn similarity_batch(
+        &self,
+        requests: Vec<EmbeddingRequest>,
+    ) -> Result<Vec<EmbeddingResponse>>;
 }
 
 #[cfg(target_arch = "wasm32")]
