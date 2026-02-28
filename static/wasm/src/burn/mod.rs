@@ -13,7 +13,7 @@ use crate::combi_log;
 use crate::common::{EmbeddingService, SharedResource};
 use burn::backend::ndarray::NdArray;
 use burn::backend::ndarray::NdArrayDevice;
-use burn::backend::wgpu::{WgpuDevice, graphics::WebGpu, init_setup_async};
+use burn::backend::wgpu::{WgpuDevice, graphics::WebGpu, init_setup_async, graphics::AutoGraphicsApi};
 use burn::tensor::Tensor;
 use burn::tensor::linalg::cosine_similarity;
 use burn::{backend::Wgpu, tensor::Device};
@@ -110,7 +110,8 @@ impl BurnEmbeddingProvider {
         // This is the only part that MUST be async on WASM:
         // it calls navigator.gpu.requestAdapter() + requestDevice()
         combi_log!("Initializing WebGPU device...");
-        init_setup_async::<WebGpu>(&device, Default::default()).await;
+        // init_setup_async::<WebGpu>(&device, Default::default()).await;
+        init_setup_async::<AutoGraphicsApi>(&device, Default::default()).await;
         combi_log!("WebGPU device ready");
 
         // Now load model + tokenizer (only once!)
