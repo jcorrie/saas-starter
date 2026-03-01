@@ -4,6 +4,7 @@ use serde::{Deserialize, Serialize};
 use std::collections::VecDeque;
 use std::fmt;
 use std::sync::{Arc, Mutex, OnceLock};
+use wasm_bindgen::prelude::*;
 const BATCH_SIZE: usize = 30;
 
 /// A single embedding request carrying the data needed for inference.
@@ -27,6 +28,26 @@ impl fmt::Display for EmbeddingRequest {
 pub struct EmbeddingResponse {
     pub id: u64,
     pub result: f32,
+}
+
+impl Into<EmbeddingResponseWasm> for EmbeddingResponse {
+    fn into(self) -> EmbeddingResponseWasm {
+        EmbeddingResponseWasm::new(self.id, self.result)
+    }
+}
+
+#[wasm_bindgen]
+pub struct EmbeddingResponseWasm {
+    pub id: u64, // Adjust types as needed
+    pub result: f32,
+}
+
+#[wasm_bindgen]
+impl EmbeddingResponseWasm {
+    #[wasm_bindgen(constructor)]
+    pub fn new(id: u64, result: f32) -> Self {
+        Self { id, result }
+    }
 }
 
 #[derive(Debug, Clone)]

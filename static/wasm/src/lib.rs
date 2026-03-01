@@ -10,7 +10,7 @@ pub mod burn_wrapper;
 pub mod candle_wrapper;
 use crate::burn_wrapper::BurnEmbeddingProvider;
 use crate::common::{EmbeddingService, SharedResource};
-use crate::queue::{EmbeddingRequest, EmbeddingResponse, Queue};
+use crate::queue::{EmbeddingRequest, EmbeddingResponse, EmbeddingResponseWasm, Queue};
 use serde_wasm_bindgen::to_value;
 pub use state::{BURN_EMBEDDING_PROVIDER, REQUEST_QUEUE};
 use std::sync::{Arc, Mutex, OnceLock};
@@ -58,7 +58,11 @@ pub async fn similarity_one_to_one(text1: &str, text2: &str) -> f32 {
 }
 
 #[wasm_bindgen]
-pub async fn similarity_one_to_one_queue(request_id: u64, text1: &str, text2: &str) -> f32 {
+pub async fn similarity_one_to_one_queue(
+    request_id: u64,
+    text1: &str,
+    text2: &str,
+) -> Result<EmbeddingResponseWasm, JsValue> {
     let request = EmbeddingRequest {
         id: request_id,
         text1: text1.to_string(),
@@ -86,8 +90,14 @@ pub async fn similarity_one_to_one_queue(request_id: u64, text1: &str, text2: &s
             .expect("Failure reading batch");
         let relevant_result: Vec<EmbeddingResponse> =
             results.into_iter().collect::<Vec<EmbeddingResponse>>();
-        relevant_result[0].result
+
+        Ok(relevant_result[0].clone().into())
     } else {
-        1.0
+        // Will need to figure out how to return an error here
+        let mock_response = EmbeddingResponse {
+            id: 32,
+            result: 1.0,
+        };
+        Ok(mock_response.into())
     }
 }

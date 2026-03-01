@@ -1,3 +1,4 @@
+#![cfg(not(target_arch = "wasm32"))]
 use anyhow::Result;
 use anyhow::anyhow;
 use excel_embed::burn_wrapper;
@@ -169,7 +170,6 @@ async fn main() -> Result<()> {
         // sleep(Duration::from_millis(delay_ms)).await;
     }
     let t_end = Instant::now();
-    dbg!(MOCK_REQUESTS.get().unwrap().try_lock().unwrap());
     let duration = t_end - t0;
     let per_pair = duration / NUM_TEST_PAIRS;
     dbg!("Running time: {}", duration);
