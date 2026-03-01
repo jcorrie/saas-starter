@@ -1,5 +1,6 @@
 use crate::combi_log;
 use crate::common::{EmbeddingService, SharedResource};
+use crate::queue::EmbeddingResponse;
 use anyhow;
 use anyhow::{Error as E, Result};
 use candle_core::{D, DType, Tensor};
@@ -16,9 +17,9 @@ pub static MODEL: EmbeddingModel = OnceLock::new();
 pub static TOKENIZER: EmbeddingTokenizer = OnceLock::new();
 
 // Embed files at compile time so they're available in WASM
-static CONFIG_BYTES: &[u8] = include_bytes!("../all-MiniLM-L6-v2/config.json");
-static MODEL_BYTES: &[u8] = include_bytes!("../all-MiniLM-L6-v2/model.safetensors");
-static TOKENIZER_BYTES: &[u8] = include_bytes!("../all-MiniLM-L6-v2/tokenizer.json");
+static CONFIG_BYTES: &[u8] = include_bytes!("../../all-MiniLM-L6-v2/config.json");
+static MODEL_BYTES: &[u8] = include_bytes!("../../all-MiniLM-L6-v2/model.safetensors");
+static TOKENIZER_BYTES: &[u8] = include_bytes!("../../all-MiniLM-L6-v2/tokenizer.json");
 /// Cross-platform logging macro: uses web_sys::console on wasm32, println! otherwise.
 
 impl SharedResource<BertModel> for EmbeddingModel {
@@ -173,7 +174,7 @@ impl EmbeddingService for CandleEmbeddingProvider {
     async fn similarity_batch(
         &self,
         _requests: Vec<crate::queue::EmbeddingRequest>,
-    ) -> Result<Vec<f32>> {
+    ) -> Result<Vec<EmbeddingResponse>> {
         todo!()
     }
     async fn similarity_one_to_one(&self, text1: &str, text2: &str) -> Result<f32> {

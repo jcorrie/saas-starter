@@ -1,7 +1,10 @@
+use crate::state::REQUEST_QUEUE;
+use anyhow::{Result, anyhow};
+use serde::{Deserialize, Serialize};
 use std::collections::VecDeque;
 use std::fmt;
-
-const BATCH_SIZE: usize = 3;
+use std::sync::{Arc, Mutex, OnceLock};
+const BATCH_SIZE: usize = 30;
 
 /// A single embedding request carrying the data needed for inference.
 #[derive(Debug, Clone)]
@@ -20,28 +23,29 @@ impl fmt::Display for EmbeddingRequest {
 }
 
 /// Result of a completed embedding request.
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct EmbeddingResponse {
     pub id: u64,
-    pub result: EmbeddingResult,
+    pub result: f32,
 }
 
 #[derive(Debug, Clone)]
-pub enum EmbeddingResult {
-    Similarity(f32),
-    Error(String),
-}
-
 pub struct Queue {
     requests: VecDeque<EmbeddingRequest>,
-    pub batch_size: usize,
+    pub max_batch_size: usize,
 }
-
 impl Queue {
     pub fn new() -> Self {
         Queue {
             requests: VecDeque::new(),
-            batch_size: BATCH_SIZE,
+            max_batch_size: BATCH_SIZE,
+        }
+    }
+    pub fn init() -> Result<()> {
+        let queue = Arc::new(Mutex::new(Queue::new()));
+        match REQUEST_QUEUE.set(queue) {
+            Ok(_) => Ok(()),
+            Err(_) => Err(anyhow!("Error creating queue")),
         }
     }
 
@@ -66,7 +70,7 @@ impl Queue {
         if self.requests.is_empty() {
             return None;
         }
-        let count = self.batch_size.min(self.requests.len());
+        let count = self.max_batch_size.min(self.requests.len());
         Some(self.requests.drain(..count).collect())
     }
 }

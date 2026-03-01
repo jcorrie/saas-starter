@@ -1,4 +1,4 @@
-use crate::queue::{EmbeddingRequest, EmbeddingResponse, EmbeddingResult};
+use crate::queue::{EmbeddingRequest, EmbeddingResponse};
 use anyhow::Result;
 use std::sync::Arc;
 

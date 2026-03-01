@@ -1,14 +1,19 @@
+use candle_core::bail;
 use wasm_bindgen::prelude::*;
 pub mod common;
 pub mod queue;
 mod regex_example;
+mod state;
 use regex_example::extract;
 use web_sys::console;
-pub mod burn;
-pub mod candle_embed;
-use crate::burn::{BURN_EMBEDDING_PROVIDER, BurnEmbeddingProvider};
+pub mod burn_wrapper;
+pub mod candle_wrapper;
+use crate::burn_wrapper::BurnEmbeddingProvider;
 use crate::common::{EmbeddingService, SharedResource};
+use crate::queue::{EmbeddingRequest, EmbeddingResponse, Queue};
 use serde_wasm_bindgen::to_value;
+pub use state::{BURN_EMBEDDING_PROVIDER, REQUEST_QUEUE};
+use std::sync::{Arc, Mutex, OnceLock};
 
 #[wasm_bindgen]
 extern "C" {
@@ -34,13 +39,15 @@ pub async fn init_model() {
         Ok(()) => combi_log!("Model initialised."),
         Err(e) => combi_log!("Error loading embedding provider: {}", e),
     }
+    match Queue::init() {
+        Ok(()) => combi_log!("Queue initialised"),
+        Err(e) => combi_log!("Error initialising queue: {}", e),
+    }
 }
 #[wasm_bindgen]
 pub async fn similarity_one_to_one(text1: &str, text2: &str) -> f32 {
     console::log_1(&"Starting".into());
-    let provider = burn::BURN_EMBEDDING_PROVIDER
-        .get()
-        .expect("Can't read provider");
+    let provider = BURN_EMBEDDING_PROVIDER.get().expect("Can't read provider");
     console::log_1(&"Loaded provider".into());
     let similarity: f32 = provider
         .similarity_one_to_one(text1, text2)
@@ -48,4 +55,39 @@ pub async fn similarity_one_to_one(text1: &str, text2: &str) -> f32 {
         .expect("Error  retrieving similarity");
     console::log_1(&similarity.into());
     similarity
+}
+
+#[wasm_bindgen]
+pub async fn similarity_one_to_one_queue(request_id: u64, text1: &str, text2: &str) -> f32 {
+    let request = EmbeddingRequest {
+        id: request_id,
+        text1: text1.to_string(),
+        text2: text2.to_string(),
+    };
+    let provider = BURN_EMBEDDING_PROVIDER.get().expect("Can't read provider");
+    REQUEST_QUEUE.get().unwrap().lock().unwrap().push(request);
+    let current_batch_size = REQUEST_QUEUE
+        .get()
+        .unwrap()
+        .lock()
+        .unwrap()
+        .current_batch_size();
+    if current_batch_size >= REQUEST_QUEUE.get().unwrap().lock().unwrap().max_batch_size {
+        let requests = REQUEST_QUEUE
+            .get()
+            .unwrap()
+            .lock()
+            .unwrap()
+            .next_batch()
+            .unwrap();
+        let results = provider
+            .similarity_batch(requests)
+            .await
+            .expect("Failure reading batch");
+        let relevant_result: Vec<EmbeddingResponse> =
+            results.into_iter().collect::<Vec<EmbeddingResponse>>();
+        relevant_result[0].result
+    } else {
+        1.0
+    }
 }

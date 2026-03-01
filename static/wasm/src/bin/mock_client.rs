@@ -1,16 +1,20 @@
 use anyhow::Result;
-use excel_embed::burn;
-use excel_embed::burn::{BURN_EMBEDDING_PROVIDER, BurnEmbeddingProvider};
+use anyhow::anyhow;
+use excel_embed::burn_wrapper;
+use excel_embed::burn_wrapper::BurnEmbeddingProvider;
 use excel_embed::common::EmbeddingService;
+use excel_embed::queue::EmbeddingResponse;
 use excel_embed::queue::{EmbeddingRequest, Queue};
+use excel_embed::{BURN_EMBEDDING_PROVIDER, REQUEST_QUEUE};
 use rand::rngs::StdRng;
 use rand::seq::IndexedRandom;
 use rand::{Rng, SeedableRng};
 use std::sync::{Arc, Mutex, OnceLock};
+use tokio::time::Instant;
 use tokio::time::{Duration, sleep};
-
 /// 20 sentence-embedding pairs covering a mix of topics so we get a spread of
 /// similarity scores (near-duplicates, related, and unrelated).
+const NUM_TEST_PAIRS: u32 = 180;
 const SENTENCE_PAIRS: &[(&str, &str)] = &[
     // Near-duplicates / paraphrases
     ("The cat sat on the mat.", "A cat was sitting on the mat."),
@@ -95,36 +99,82 @@ const SENTENCE_PAIRS: &[(&str, &str)] = &[
     ),
 ];
 
-static REQUEST_QUEUE: OnceLock<Arc<Mutex<Queue>>> = OnceLock::new();
-/// Simulates a client that dumps random batches of sentence-pair requests into
-/// the shared queue, then a consumer loop drains them batch-by-batch.
+#[derive(Clone, Debug)]
+struct MockRequest {
+    request: EmbeddingRequest,
+    similarity: Option<f32>,
+}
+impl MockRequest {
+    fn update_similarity(&mut self, similarity: f32) {
+        self.similarity = Some(similarity);
+    }
+}
+static MOCK_REQUESTS: OnceLock<Arc<Mutex<Vec<MockRequest>>>> = OnceLock::new();
+
 #[tokio::main]
 async fn main() -> Result<()> {
     init_model().await;
+    let t0 = Instant::now();
     println!("=== Mock Client — Queue Stress Test ===\n");
 
-    let queue = Arc::new(Mutex::new(Queue::new()));
-    let _ = REQUEST_QUEUE.set(queue);
+    Queue::init()?;
+    let mut mock_requests: Vec<MockRequest> = Vec::new();
 
-    // ---------- producer task ----------
-    tokio::spawn(async move {
-        let mut rng = StdRng::from_os_rng();
+    let mut rng = StdRng::from_os_rng();
+    for (i, round) in (1..=NUM_TEST_PAIRS).enumerate() {
+        let &(text1, text2) = SENTENCE_PAIRS.choose(&mut rng).unwrap();
+        let request = EmbeddingRequest {
+            id: i as u64,
+            text1: text1.to_string(),
+            text2: text2.to_string(),
+        };
+        let mockrequest = MockRequest {
+            request,
+            similarity: None,
+        };
+        mock_requests.push(mockrequest);
+    }
+    let _ = MOCK_REQUESTS.set(Arc::new(Mutex::new(mock_requests.clone())));
 
-        for (i, round) in (1..=25).enumerate() {
-            let &(text1, text2) = SENTENCE_PAIRS.choose(&mut rng).unwrap();
-            let request = EmbeddingRequest {
-                id: i as u64,
-                text1: text1.to_string(),
-                text2: text2.to_string(),
-            };
+    // // ---------- producer task ----------
+    // tokio::spawn(async move {
+    for (i, request) in mock_requests.iter().enumerate() {
+        let request = EmbeddingRequest {
+            id: i as u64,
+            text1: request.request.text1.to_string(),
+            text2: request.request.text2.to_string(),
+        };
 
-            similarity_one_to_one(request).await;
-
-            // Simulate a short delay between bursts
-            let delay_ms = rng.random_range(50..=300);
-            sleep(Duration::from_millis(delay_ms)).await;
+        let similarities = similarity_one_to_one(request).await;
+        match similarities {
+            Some(s) => {
+                for response in s.iter() {
+                    let response_id = response.id;
+                    MOCK_REQUESTS
+                        .get()
+                        .unwrap()
+                        .try_lock()
+                        .unwrap()
+                        .iter_mut()
+                        .find(|x| x.request.id == response_id)
+                        .unwrap()
+                        .update_similarity(response.result);
+                }
+            }
+            None => continue,
         }
-    });
+
+        // Simulate a short delay between bursts
+        // let delay_ms = rng.random_range(300..=600);
+        // sleep(Duration::from_millis(delay_ms)).await;
+    }
+    let t_end = Instant::now();
+    dbg!(MOCK_REQUESTS.get().unwrap().try_lock().unwrap());
+    let duration = t_end - t0;
+    let per_pair = duration / NUM_TEST_PAIRS;
+    dbg!("Running time: {}", duration);
+    dbg!("Time per pair: {}", per_pair);
+    // });
 
     // ---------- consumer task ----------
     // tokio::spawn(async move {
@@ -173,14 +223,9 @@ pub async fn init_model() {
         }
     };
 }
-pub async fn similarity_one_to_one(request: EmbeddingRequest) -> f32 {
-    let provider = burn::BURN_EMBEDDING_PROVIDER
-        .get()
-        .expect("Can't read provider");
-    let similarity: f32 = provider
-        .similarity_one_to_one(&request.text1, &request.text2)
-        .await
-        .expect("Error  retrieving similarity");
+pub async fn similarity_one_to_one(request: EmbeddingRequest) -> Option<Vec<EmbeddingResponse>> {
+    let request_id = request.id.clone();
+    let provider = BURN_EMBEDDING_PROVIDER.get().expect("Can't read provider");
     REQUEST_QUEUE.get().unwrap().lock().unwrap().push(request);
     let current_batch_size = REQUEST_QUEUE
         .get()
@@ -188,8 +233,19 @@ pub async fn similarity_one_to_one(request: EmbeddingRequest) -> f32 {
         .lock()
         .unwrap()
         .current_batch_size();
-    if current_batch_size >= REQUEST_QUEUE.get().unwrap().lock().unwrap().batch_size {
-        todo!();
-    };
-    similarity
+    if current_batch_size >= REQUEST_QUEUE.get().unwrap().lock().unwrap().max_batch_size {
+        let requests = REQUEST_QUEUE
+            .get()
+            .unwrap()
+            .lock()
+            .unwrap()
+            .next_batch()
+            .unwrap();
+        let results = provider.similarity_batch(requests).await.ok()?;
+        let relevant_result: Vec<EmbeddingResponse> =
+            results.into_iter().collect::<Vec<EmbeddingResponse>>();
+        Some(relevant_result)
+    } else {
+        None
+    }
 }

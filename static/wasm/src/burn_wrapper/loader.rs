@@ -1,4 +1,4 @@
-use crate::burn::model::{MiniLmConfig, MiniLmModel};
+use crate::burn_wrapper::model::{MiniLmConfig, MiniLmModel};
 use burn::config::Config;
 use burn::tensor::backend::Backend;
 use burn_store::{KeyRemapper, ModuleSnapshot, PyTorchToBurnAdapter, SafetensorsStore};

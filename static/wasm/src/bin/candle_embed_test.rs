@@ -1,6 +1,6 @@
 use excel_embed::common::SharedResource;
 
-use excel_embed::candle_embed::{MODEL, TOKENIZER, embed_batch};
+use excel_embed::candle_wrapper::{MODEL, TOKENIZER, embed_batch};
 
 fn main() -> anyhow::Result<()> {
     dbg!("Initialising model");

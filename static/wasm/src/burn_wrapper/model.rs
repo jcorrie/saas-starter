@@ -1,5 +1,5 @@
-use crate::burn::embedding::{MiniLmEmbeddings, MiniLmEmbeddingsConfig};
-use crate::burn::loader::LoadError;
+use crate::burn_wrapper::embedding::{MiniLmEmbeddings, MiniLmEmbeddingsConfig};
+use crate::burn_wrapper::loader::LoadError;
 use burn::config::Config;
 use burn::module::Module;
 use burn::nn::Initializer::KaimingUniform;

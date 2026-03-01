@@ -4,14 +4,11 @@ mod model;
 mod pooling;
 mod tokenize;
 
-// pub use embedding::*;
-// pub use loader::*;
-// pub use model::*;
-// pub use pooling::*;
-// pub use tokenize::*;
 use crate::combi_log;
 use crate::common::{EmbeddingService, SharedResource};
-use crate::queue::{EmbeddingRequest, EmbeddingResponse, EmbeddingResult};
+use crate::queue::{EmbeddingRequest, EmbeddingResponse};
+use crate::state::{BURN_EMBEDDING_PROVIDER, BURN_MODEL, BURN_TOKENIZER};
+
 use burn::backend::ndarray::NdArray;
 use burn::backend::ndarray::NdArrayDevice;
 use burn::backend::wgpu::{
@@ -29,14 +26,12 @@ use anyhow;
 use anyhow::Result;
 use std::sync::{Arc, Mutex, OnceLock};
 
-struct BurnTokenizer {
+pub struct BurnTokenizer {
     tokenizer: Tokenizer,
 }
-type EmbeddingModel = OnceLock<Arc<Mutex<MiniLmModel<B>>>>;
+pub type EmbeddingModel = OnceLock<Arc<Mutex<MiniLmModel<B>>>>;
 
-static BURN_MODEL: EmbeddingModel = OnceLock::new();
-type EmbeddingTokenizer = OnceLock<Arc<BurnTokenizer>>;
-static BURN_TOKENIZER: EmbeddingTokenizer = OnceLock::new();
+pub type EmbeddingTokenizer = OnceLock<Arc<BurnTokenizer>>;
 
 pub struct BurnEmbeddingProvider {
     embedding_model: Arc<Mutex<MiniLmModel<B>>>,
@@ -54,6 +49,7 @@ impl EmbeddingService for BurnEmbeddingProvider {
         &self,
         requests: Vec<EmbeddingRequest>,
     ) -> Result<Vec<EmbeddingResponse>> {
+        combi_log!("Running inference...");
         let similarity_pairs: Vec<&str> = requests
             .iter()
             .flat_map(|x| [x.text1.as_str(), x.text2.as_str()])
@@ -64,33 +60,26 @@ impl EmbeddingService for BurnEmbeddingProvider {
         let (input_ids, attention_mask) =
             tokenize_batch::<B>(&self.tokenizer.tokenizer, &similarity_pairs, &self.device);
 
-        combi_log!("Input shape: {:?}", input_ids.dims());
-
         // Forward pasjs
         let t0 = web_time::Instant::now();
-        combi_log!("Running inference...");
 
         let model_arc = BURN_MODEL.get_resource()?;
 
         let t1 = web_time::Instant::now();
 
         // Scope the lock so it's dropped BEFORE any .await
-        let (embeddings, t2, t3) = {
+        let embeddings = {
             let model = model_arc
                 .lock()
                 .map_err(|_| anyhow::anyhow!("Model mutex poisoned"))?;
             let output = model.forward(input_ids, attention_mask.clone(), None);
-            let t2 = web_time::Instant::now();
 
             // Mean pooling + L2 normalize (sentence-transformers default)
             let embeddings = mean_pooling(output.hidden_states, attention_mask);
             let embeddings = normalize_l2(embeddings);
-            let t3 = web_time::Instant::now();
-            (embeddings, t2, t3)
+            embeddings
         }; // <-- Mutex guard dropped here, BEFORE the .await below
         let [_, hidden_size] = embeddings.dims();
-        let t3 = web_time::Instant::now();
-        combi_log!("\nSentence embeddings shape: {:?}", embeddings.dims());
         let mut squeezed_embeddings: Vec<Tensor<B, 1>> = Vec::with_capacity(*num_sentences);
         for i in 0..*num_sentences {
             let embedding: Tensor<B, 1> = embeddings
@@ -116,12 +105,11 @@ impl EmbeddingService for BurnEmbeddingProvider {
                 .await?;
             let response = EmbeddingResponse {
                 id: run.id,
-                result: EmbeddingResult::Similarity(sim_01),
+                result: sim_01,
             };
             responses.push(response);
         }
 
-        combi_log!("{}", format!("{:?}, {:?}, {:?}, {:?}", t0, t1, t2, t3));
         Ok(responses)
     }
     async fn similarity_one_to_one(&self, text1: &str, text2: &str) -> Result<f32> {
@@ -169,7 +157,6 @@ impl EmbeddingService for BurnEmbeddingProvider {
         Ok(sim_01)
     }
 }
-pub static BURN_EMBEDDING_PROVIDER: OnceLock<BurnEmbeddingProvider> = OnceLock::new();
 impl BurnEmbeddingProvider {
     pub fn init() -> Result<()> {
         BURN_MODEL.init_resource()?;
