@@ -106,7 +106,7 @@ let idCounter = 0;
 
 worker.onmessage = ({ data }) => {
 	const resolve = pending.get(data.id);
-	resolve(data.score);
+	resolve(data.result);
 	pending.delete(data.id);
 };
 /**

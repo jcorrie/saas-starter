@@ -10,9 +10,10 @@ await init_model();
 self.onmessage = async ({ data }) => {
 	const { id, text1, text2 } = data;
 	const wasmId = typeof id === 'bigint' ? id : BigInt(id);
-	console.log('Going off');
-	const output = await similarity_one_to_one_queue(wasmId, text1, text2);
 
-	console.log(output);
-	self.postMessage({ id, result: output.result });
+	const results = await similarity_one_to_one_queue(wasmId, text1, text2);
+	// results is an array - dispatch each one back
+	for (const r of results) {
+		self.postMessage({ id: Number(r.id), result: r.result });
+	}
 };

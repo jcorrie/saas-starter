@@ -62,7 +62,7 @@ pub async fn similarity_one_to_one_queue(
     request_id: u64,
     text1: &str,
     text2: &str,
-) -> Result<EmbeddingResponseWasm, JsValue> {
+) -> Result<Vec<EmbeddingResponseWasm>, JsValue> {
     let request = EmbeddingRequest {
         id: request_id,
         text1: text1.to_string(),
@@ -91,13 +91,13 @@ pub async fn similarity_one_to_one_queue(
         let relevant_result: Vec<EmbeddingResponse> =
             results.into_iter().collect::<Vec<EmbeddingResponse>>();
 
-        Ok(relevant_result[0].clone().into())
+        Ok(relevant_result.into_iter().map(|x| x.into()).collect())
     } else {
         // Will need to figure out how to return an error here
         let mock_response = EmbeddingResponse {
             id: 32,
             result: 1.0,
         };
-        Ok(mock_response.into())
+        Ok(vec![mock_response.into()])
     }
 }
