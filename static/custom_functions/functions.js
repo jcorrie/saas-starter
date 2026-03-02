@@ -106,6 +106,10 @@ let idCounter = 0;
 
 worker.onmessage = ({ data }) => {
 	const resolve = pending.get(data.id);
+	if (!resolve) {
+		console.error(`No pending resolve for id=${data.id}. Known ids:`, [...pending.keys()]);
+		return;
+	}
 	resolve(data.result);
 	pending.delete(data.id);
 };

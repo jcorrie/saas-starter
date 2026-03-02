@@ -5,7 +5,7 @@ use std::collections::VecDeque;
 use std::fmt;
 use std::sync::{Arc, Mutex, OnceLock};
 use wasm_bindgen::prelude::*;
-const BATCH_SIZE: usize = 30;
+const BATCH_SIZE: usize = 3;
 
 /// A single embedding request carrying the data needed for inference.
 #[derive(Debug, Clone)]
