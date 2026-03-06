@@ -9,14 +9,12 @@ use crate::common::{EmbeddingService, SharedResource};
 use crate::queue::{EmbeddingRequest, EmbeddingResponse};
 use crate::state::{BURN_EMBEDDING_PROVIDER, BURN_MODEL, BURN_TOKENIZER};
 
-use burn::backend::ndarray::NdArray;
-use burn::backend::ndarray::NdArrayDevice;
 use burn::backend::wgpu::{
-    WgpuDevice, graphics::AutoGraphicsApi, graphics::WebGpu, init_setup_async,
+    WgpuDevice, graphics::AutoGraphicsApi, init_setup_async,
 };
 use burn::tensor::Tensor;
 use burn::tensor::linalg::cosine_similarity;
-use burn::{backend::Wgpu, tensor::Device};
+use burn::backend::Wgpu;
 use model::MiniLmModel;
 use pooling::{mean_pooling, normalize_l2};
 use tokenize::tokenize_batch;
@@ -61,11 +59,11 @@ impl EmbeddingService for BurnEmbeddingProvider {
             tokenize_batch::<B>(&self.tokenizer.tokenizer, &similarity_pairs, &self.device);
 
         // Forward pasjs
-        let t0 = web_time::Instant::now();
+        let _t0 = web_time::Instant::now();
 
         let model_arc = BURN_MODEL.get_resource()?;
 
-        let t1 = web_time::Instant::now();
+        let _t1 = web_time::Instant::now();
 
         // Scope the lock so it's dropped BEFORE any .await
         let embeddings = {
@@ -76,8 +74,8 @@ impl EmbeddingService for BurnEmbeddingProvider {
 
             // Mean pooling + L2 normalize (sentence-transformers default)
             let embeddings = mean_pooling(output.hidden_states, attention_mask);
-            let embeddings = normalize_l2(embeddings);
-            embeddings
+            
+            normalize_l2(embeddings)
         }; // <-- Mutex guard dropped here, BEFORE the .await below
         let [_, hidden_size] = embeddings.dims();
         let mut squeezed_embeddings: Vec<Tensor<B, 1>> = Vec::with_capacity(*num_sentences);
@@ -94,7 +92,7 @@ impl EmbeddingService for BurnEmbeddingProvider {
             .zip(requests.iter())
             .map(|(embs, req)| EmbeddingIntermediateRepresentation {
                 id: req.id,
-                emb1: embs.get(0).expect("Can't find emb").clone(),
+                emb1: embs.first().expect("Can't find emb").clone(),
                 emb2: embs.get(1).expect("Can't find emb").clone(),
             })
             .collect();
@@ -131,7 +129,7 @@ impl EmbeddingService for BurnEmbeddingProvider {
         let t1 = web_time::Instant::now();
 
         // Scope the lock so it's dropped BEFORE any .await
-        let (embeddings, t2, t3) = {
+        let (embeddings, t2, _t3) = {
             let model = model_arc
                 .lock()
                 .map_err(|_| anyhow::anyhow!("Model mutex poisoned"))?;
@@ -213,7 +211,7 @@ impl SharedResource<Mutex<MiniLmModel<B>>> for EmbeddingModel {
         match resource {
             // This is extremely expenseive - need to figure out the Arc issue.
             Some(t) => Ok(Arc::clone(t)),
-            None => return Err(anyhow::anyhow!("Embedding model not yet loaded.")),
+            None => Err(anyhow::anyhow!("Embedding model not yet loaded.")),
         }
     }
     fn init_resource(&self) -> anyhow::Result<()> {
@@ -226,8 +224,8 @@ impl SharedResource<Mutex<MiniLmModel<B>>> for EmbeddingModel {
     fn is_initialised(&self) -> bool {
         let resource = self.get_resource();
         match resource {
-            Ok(_) => return true,
-            Err(_) => return false,
+            Ok(_) => true,
+            Err(_) => false,
         }
     }
 }
@@ -235,8 +233,8 @@ impl SharedResource<BurnTokenizer> for EmbeddingTokenizer {
     fn get_resource(&self) -> anyhow::Result<std::sync::Arc<BurnTokenizer>> {
         let resource = self.get();
         match resource {
-            Some(t) => return Ok(t.clone()),
-            None => return Err(anyhow::anyhow!("Model not yet loaded.")),
+            Some(t) => Ok(t.clone()),
+            None => Err(anyhow::anyhow!("Model not yet loaded.")),
         }
     }
     fn init_resource(&self) -> anyhow::Result<()> {
@@ -249,8 +247,8 @@ impl SharedResource<BurnTokenizer> for EmbeddingTokenizer {
     fn is_initialised(&self) -> bool {
         let resource = self.get_resource();
         match resource {
-            Ok(_) => return true,
-            Err(_) => return false,
+            Ok(_) => true,
+            Err(_) => false,
         }
     }
 }
@@ -262,7 +260,7 @@ pub fn run_burn() -> Result<(), Box<dyn std::error::Error>> {
     // let (model, tokenizer) = MiniLmModel::<B>::pretrained(&device, Default::default(), None)?;
     BURN_MODEL.init_resource()?;
     let model_arc = BURN_MODEL.get_resource()?;
-    let mut model = model_arc
+    let model = model_arc
         .lock()
         .map_err(|_| anyhow::anyhow!("Model mutex poisoned"))?;
     BURN_TOKENIZER.init_resource()?;

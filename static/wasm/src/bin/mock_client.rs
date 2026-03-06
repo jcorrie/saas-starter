@@ -1,7 +1,5 @@
 #![cfg(not(target_arch = "wasm32"))]
 use anyhow::Result;
-use anyhow::anyhow;
-use excel_embed::burn_wrapper;
 use excel_embed::burn_wrapper::BurnEmbeddingProvider;
 use excel_embed::common::EmbeddingService;
 use excel_embed::queue::EmbeddingResponse;
@@ -9,10 +7,9 @@ use excel_embed::queue::{EmbeddingRequest, Queue};
 use excel_embed::{BURN_EMBEDDING_PROVIDER, REQUEST_QUEUE};
 use rand::rngs::StdRng;
 use rand::seq::IndexedRandom;
-use rand::{Rng, SeedableRng};
+use rand::SeedableRng;
 use std::sync::{Arc, Mutex, OnceLock};
 use tokio::time::Instant;
-use tokio::time::{Duration, sleep};
 /// 20 sentence-embedding pairs covering a mix of topics so we get a spread of
 /// similarity scores (near-duplicates, related, and unrelated).
 const NUM_TEST_PAIRS: u32 = 180;
@@ -122,7 +119,7 @@ async fn main() -> Result<()> {
     let mut mock_requests: Vec<MockRequest> = Vec::new();
 
     let mut rng = StdRng::from_os_rng();
-    for (i, round) in (1..=NUM_TEST_PAIRS).enumerate() {
+    for (i, _round) in (1..=NUM_TEST_PAIRS).enumerate() {
         let &(text1, text2) = SENTENCE_PAIRS.choose(&mut rng).unwrap();
         let request = EmbeddingRequest {
             id: i as u64,
@@ -224,7 +221,7 @@ pub async fn init_model() {
     };
 }
 pub async fn similarity_one_to_one(request: EmbeddingRequest) -> Option<Vec<EmbeddingResponse>> {
-    let request_id = request.id.clone();
+    let _request_id = request.id;
     let provider = BURN_EMBEDDING_PROVIDER.get().expect("Can't read provider");
     REQUEST_QUEUE.get().unwrap().lock().unwrap().push(request);
     let current_batch_size = REQUEST_QUEUE

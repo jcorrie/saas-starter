@@ -1,4 +1,4 @@
-use candle_core::bail;
+use std::sync::{Arc, Mutex};
 use wasm_bindgen::prelude::*;
 pub mod common;
 pub mod queue;
@@ -9,11 +9,11 @@ use web_sys::console;
 pub mod burn_wrapper;
 pub mod candle_wrapper;
 use crate::burn_wrapper::BurnEmbeddingProvider;
-use crate::common::{EmbeddingService, SharedResource};
+use crate::common::EmbeddingService;
 use crate::queue::{EmbeddingRequest, EmbeddingResponse, EmbeddingResponseWasm, Queue};
 use serde_wasm_bindgen::to_value;
-pub use state::{BURN_EMBEDDING_PROVIDER, REQUEST_QUEUE};
-use std::sync::{Arc, Mutex, OnceLock};
+pub use state::{BURN_EMBEDDING_PROVIDER, REQUEST_QUEUE, TIME_OF_LAST_FLUSH};
+use web_time::{Duration, Instant};
 
 #[wasm_bindgen]
 extern "C" {
@@ -99,10 +99,37 @@ pub async fn similarity_one_to_one_queue(
             .expect("Failure reading batch");
         let relevant_result: Vec<EmbeddingResponse> =
             results.into_iter().collect::<Vec<EmbeddingResponse>>();
+        let arc: Arc<Mutex<Instant>> = TIME_OF_LAST_FLUSH.clone();
+        let mut guard = arc.lock().expect("mutex poisoned");
+        *guard = Instant::now();
 
         Ok(relevant_result.into_iter().map(|x| x.into()).collect())
     } else {
         combi_log!("In the else");
+        let flush_is_required = {
+            let time_of_last_flush = TIME_OF_LAST_FLUSH.lock().unwrap();
+            let flush_is_required = Queue::is_flush_required(&*time_of_last_flush);
+            flush_is_required
+        };
+        if flush_is_required {
+            let requests = REQUEST_QUEUE
+                .get()
+                .unwrap()
+                .lock()
+                .unwrap()
+                .next_batch()
+                .unwrap();
+            let results = provider
+                .similarity_batch(requests)
+                .await
+                .expect("Failure reading batch");
+            let relevant_result: Vec<EmbeddingResponse> =
+                results.into_iter().collect::<Vec<EmbeddingResponse>>();
+            let arc: Arc<Mutex<Instant>> = TIME_OF_LAST_FLUSH.clone();
+            let mut guard = arc.lock().expect("mutex poisoned");
+            *guard = Instant::now();
+            return Ok(relevant_result.into_iter().map(|x| x.into()).collect());
+        }
         Ok(Vec::new())
     }
 }

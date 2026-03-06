@@ -3,10 +3,12 @@ use anyhow::{Result, anyhow};
 use serde::{Deserialize, Serialize};
 use std::collections::VecDeque;
 use std::fmt;
-use std::sync::{Arc, Mutex, OnceLock};
+use std::sync::{Arc, Mutex};
 use wasm_bindgen::prelude::*;
-const BATCH_SIZE: usize = 3;
+use web_time::{Duration, Instant};
 
+const BATCH_SIZE: usize = 15;
+pub const DEBOUNCE: Duration = Duration::from_millis(75);
 /// A single embedding request carrying the data needed for inference.
 #[derive(Debug, Clone)]
 pub struct EmbeddingRequest {
@@ -30,9 +32,9 @@ pub struct EmbeddingResponse {
     pub result: f32,
 }
 
-impl Into<EmbeddingResponseWasm> for EmbeddingResponse {
-    fn into(self) -> EmbeddingResponseWasm {
-        EmbeddingResponseWasm::new(self.id, self.result)
+impl From<EmbeddingResponse> for EmbeddingResponseWasm {
+    fn from(val: EmbeddingResponse) -> Self {
+        EmbeddingResponseWasm::new(val.id, val.result)
     }
 }
 
@@ -55,6 +57,12 @@ pub struct Queue {
     requests: VecDeque<EmbeddingRequest>,
     pub max_batch_size: usize,
 }
+impl Default for Queue {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
 impl Queue {
     pub fn new() -> Self {
         Queue {
@@ -93,5 +101,9 @@ impl Queue {
         }
         let count = self.max_batch_size.min(self.requests.len());
         Some(self.requests.drain(..count).collect())
+    }
+    pub fn is_flush_required(time_of_last_flush: &Instant) -> bool {
+        let elapsed = time_of_last_flush.elapsed();
+        if elapsed >= DEBOUNCE { true } else { false }
     }
 }

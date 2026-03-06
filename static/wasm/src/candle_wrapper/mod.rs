@@ -40,15 +40,15 @@ impl SharedResource<BertModel> for EmbeddingModel {
     fn get_resource(&self) -> Result<Arc<BertModel>> {
         let resource = self.get();
         match resource {
-            Some(t) => return Ok(t.clone()),
-            None => return Err(anyhow::anyhow!("Model not yet loaded.")),
+            Some(t) => Ok(t.clone()),
+            None => Err(anyhow::anyhow!("Model not yet loaded.")),
         }
     }
     fn is_initialised(&self) -> bool {
         let resource = self.get_resource();
         match resource {
-            Ok(_) => return true,
-            Err(_) => return false,
+            Ok(_) => true,
+            Err(_) => false,
         }
     }
 }
@@ -64,15 +64,15 @@ impl SharedResource<Tokenizer> for EmbeddingTokenizer {
     fn get_resource(&self) -> Result<Arc<Tokenizer>> {
         let resource = self.get();
         match resource {
-            Some(t) => return Ok(t.clone()),
-            None => return Err(anyhow::anyhow!("Tokenizer not yet loaded.")),
+            Some(t) => Ok(t.clone()),
+            None => Err(anyhow::anyhow!("Tokenizer not yet loaded.")),
         }
     }
     fn is_initialised(&self) -> bool {
         let resource = self.get_resource();
         match resource {
-            Ok(_) => return true,
-            Err(_) => return false,
+            Ok(_) => true,
+            Err(_) => false,
         }
     }
 }
@@ -96,12 +96,12 @@ pub fn embed_batch(texts: &[&str]) -> Result<Tensor> {
     let input_ids = Tensor::stack(
         &encodings
             .iter()
-            .map(|e| Tensor::from_slice(e.get_ids(), e.get_ids().len(), &device))
+            .map(|e| Tensor::from_slice(e.get_ids(), e.get_ids().len(), device))
             .collect::<Result<Vec<_>, _>>()?,
         0,
     )?;
 
-    let token_type_ids = Tensor::zeros(input_ids.shape(), DType::U32, &device)?;
+    let token_type_ids = Tensor::zeros(input_ids.shape(), DType::U32, device)?;
 
     let attention_mask = Tensor::stack(
         &encodings
@@ -110,7 +110,7 @@ pub fn embed_batch(texts: &[&str]) -> Result<Tensor> {
                 Tensor::from_slice(
                     e.get_attention_mask(),
                     e.get_attention_mask().len(),
-                    &device,
+                    device,
                 )
             })
             .collect::<Result<Vec<_>, _>>()?,
@@ -191,9 +191,7 @@ impl EmbeddingService for CandleEmbeddingProvider {
         let tokenizer = TOKENIZER.clone();
         if !tokenizer.is_initialised() {
             combi_log!("Initialising tokenizer...");
-            if let Err(e) = tokenizer.init_resource() {
-                return Err(e);
-            }
+            tokenizer.init_resource()?;
             combi_log!("Tokenizer initialised.");
         }
 
