@@ -76,15 +76,6 @@ pub async fn similarity_one_to_one_queue(
         .lock()
         .unwrap()
         .current_batch_size();
-    combi_log!(
-        "{}",
-        REQUEST_QUEUE
-            .get()
-            .unwrap()
-            .lock()
-            .unwrap()
-            .current_batch_size()
-    );
     if current_batch_size >= REQUEST_QUEUE.get().unwrap().lock().unwrap().max_batch_size {
         let requests = REQUEST_QUEUE
             .get()
@@ -105,7 +96,6 @@ pub async fn similarity_one_to_one_queue(
 
         Ok(relevant_result.into_iter().map(|x| x.into()).collect())
     } else {
-        combi_log!("In the else");
         let flush_is_required = {
             let time_of_last_flush = TIME_OF_LAST_FLUSH.lock().unwrap();
             let flush_is_required = Queue::is_flush_required(&*time_of_last_flush);

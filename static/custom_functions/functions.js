@@ -102,7 +102,13 @@ async function regexExtract(pattern, text) {
 
 const worker = new Worker(new URL('./wasm_worker.js', import.meta.url), { type: 'module' });
 const pending = new Map();
+const cache = new Map();
 let idCounter = 0;
+
+/** Canonical cache key — order-independent if similarity is symmetric */
+function cacheKey(text1, text2) {
+	return text1 < text2 ? `${text1}|||${text2}` : `${text2}|||${text1}`;
+}
 
 worker.onmessage = ({ data }) => {
 	const resolve = pending.get(data.id);
@@ -113,6 +119,7 @@ worker.onmessage = ({ data }) => {
 	resolve(data.result);
 	pending.delete(data.id);
 };
+
 /**
  * Returns a similarity score between two strings of text.
  * @customfunction
@@ -121,12 +128,21 @@ worker.onmessage = ({ data }) => {
  * @returns {number} A similarity score between the two strings.
  */
 async function similarityOneToOne(text1, text2) {
+	const key = cacheKey(text1, text2);
+	if (cache.has(key)) {
+		console.log('Cache hit');
+		return cache.get(key);
+	}
+
 	console.log('Making call to WASM');
-	return new Promise((resolve) => {
+	const result = await new Promise((resolve) => {
 		const id = idCounter++;
 		pending.set(id, resolve);
 		worker.postMessage({ id, text1, text2 });
 	});
+
+	cache.set(key, result);
+	return result;
 }
 
 CustomFunctions.associate('ADD', add);
