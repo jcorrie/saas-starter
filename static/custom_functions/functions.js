@@ -101,7 +101,9 @@ async function regexExtract(pattern, text) {
 }
 
 const worker = new Worker(new URL('./wasm_worker.js', import.meta.url), { type: 'module' });
-const lookup_worker = new Worker(new URL('./lookup_worker.js', import.meta.url), { type: 'module' });
+const lookup_worker = new Worker(new URL('./lookup_worker.js', import.meta.url), {
+	type: 'module'
+});
 const pending = new Map();
 const cache = new Map();
 let idCounter = 0;
@@ -141,10 +143,20 @@ async function similarityOneToOne(text1, text2) {
 		pending.set(id, resolve);
 		worker.postMessage({ id, text1, text2 });
 	});
-  console.log(result);
+	console.log(result);
 	cache.set(key, result);
 	return result;
 }
+
+lookup_worker.onmessage = ({ data }) => {
+	const resolve = pending.get(data.id);
+	if (!resolve) {
+		console.error(`No pending resolve for id=${data.id}. Known ids:`, [...pending.keys()]);
+		return;
+	}
+	resolve(data.result);
+	pending.delete(data.id);
+};
 
 async function similarityLookup(lookup_value, lookup_array) {
 	console.log('making call to wasm');
