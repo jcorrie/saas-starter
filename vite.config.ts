@@ -14,14 +14,27 @@ async function getHttpsOptions() {
 
 export default defineConfig({
 	plugins: [
-		sveltekit() //mkcert()
+		sveltekit(),
+		{
+			name: 'watch-wasm',
+			configureServer(server) {
+				server.watcher.add('./static/wasm/pkg/**');
+				server.watcher.on('change', (path) => {
+					if (path.includes('static/wasm/pkg')) {
+						server.ws.send({ type: 'full-reload' });
+					}
+				});
+			}
+		}
 	],
-
 	server: {
+		watch: {
+			ignored: ['!**/pkg/**', '!**/src/lib/wasm/**']
+		},
 		https: await getHttpsOptions(),
 		port: 3000,
 		strictPort: false,
-		open: '.', // opens the correct /taskpane.html when opening browser to view in web
+		open: '.',
 		fs: {
 			allow: ['./static/custom_functions', './static/wasm', './static/commands']
 		}
@@ -30,6 +43,6 @@ export default defineConfig({
 		https: await getHttpsOptions(),
 		port: 3000,
 		strictPort: false,
-		open: '.' // opens the correct /taskpane.html when opening browser to view in web
+		open: '.'
 	}
 });

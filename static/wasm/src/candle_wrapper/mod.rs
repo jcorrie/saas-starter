@@ -17,9 +17,9 @@ pub static MODEL: EmbeddingModel = OnceLock::new();
 pub static TOKENIZER: EmbeddingTokenizer = OnceLock::new();
 
 // Embed files at compile time so they're available in WASM
-static CONFIG_BYTES: &[u8] = include_bytes!("../../all-MiniLM-L6-v2/config.json");
-static MODEL_BYTES: &[u8] = include_bytes!("../../all-MiniLM-L6-v2/model.safetensors");
-static TOKENIZER_BYTES: &[u8] = include_bytes!("../../all-MiniLM-L6-v2/tokenizer.json");
+static CONFIG_BYTES: &[u8] = include_bytes!("../../../all-MiniLM-L6-v2/config.json");
+static MODEL_BYTES: &[u8] = include_bytes!("../../../all-MiniLM-L6-v2/model.safetensors");
+static TOKENIZER_BYTES: &[u8] = include_bytes!("../../../all-MiniLM-L6-v2/tokenizer.json");
 /// Cross-platform logging macro: uses web_sys::console on wasm32, println! otherwise.
 
 impl SharedResource<BertModel> for EmbeddingModel {
@@ -107,11 +107,7 @@ pub fn embed_batch(texts: &[&str]) -> Result<Tensor> {
         &encodings
             .iter()
             .map(|e| {
-                Tensor::from_slice(
-                    e.get_attention_mask(),
-                    e.get_attention_mask().len(),
-                    device,
-                )
+                Tensor::from_slice(e.get_attention_mask(), e.get_attention_mask().len(), device)
             })
             .collect::<Result<Vec<_>, _>>()?,
         0,
@@ -205,5 +201,8 @@ impl EmbeddingService for CandleEmbeddingProvider {
         let b = embeddings.get(1).expect("Can't get second embedding");
         combi_log!("end");
         cosine_similarity(&a, &b)
+    }
+    async fn similarity_lookup(&self, lookup_value: &str, lookup_array: Vec<&str>) -> Result<u32> {
+        todo!()
     }
 }

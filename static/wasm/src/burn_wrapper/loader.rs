@@ -84,9 +84,9 @@ pub fn load_pretrained<B: Backend>(
 }
 
 /// Embed model files at compile time for WASM
-static CONFIG_BYTES: &[u8] = include_bytes!("../.././all-MiniLM-L6-v2/config.json");
-static MODEL_BYTES: &[u8] = include_bytes!("../.././all-MiniLM-L6-v2/model.safetensors");
-static TOKENIZER_BYTES: &[u8] = include_bytes!("../.././all-MiniLM-L6-v2/tokenizer.json");
+static CONFIG_BYTES: &[u8] = include_bytes!("../../../all-MiniLM-L6-v2/config.json");
+static MODEL_BYTES: &[u8] = include_bytes!("../../../all-MiniLM-L6-v2/model.safetensors");
+static TOKENIZER_BYTES: &[u8] = include_bytes!("../../../all-MiniLM-L6-v2/tokenizer.json");
 
 /// Load pre-trained weights from in-memory bytes into the model.
 ///

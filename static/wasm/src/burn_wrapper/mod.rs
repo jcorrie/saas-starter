@@ -9,19 +9,16 @@ use crate::common::{EmbeddingService, SharedResource};
 use crate::queue::{EmbeddingRequest, EmbeddingResponse};
 use crate::state::{BURN_EMBEDDING_PROVIDER, BURN_MODEL, BURN_TOKENIZER};
 
-use burn::backend::wgpu::{
-    WgpuDevice, graphics::AutoGraphicsApi, init_setup_async,
-};
+use burn::backend::Wgpu;
+use burn::backend::wgpu::{WgpuDevice, graphics::AutoGraphicsApi, init_setup_async};
 use burn::tensor::Tensor;
 use burn::tensor::linalg::cosine_similarity;
-use burn::backend::Wgpu;
 use model::MiniLmModel;
 use pooling::{mean_pooling, normalize_l2};
 use tokenize::tokenize_batch;
 use tokenizers::Tokenizer;
 type B = Wgpu<f32>;
-use anyhow;
-use anyhow::Result;
+use anyhow::{Result, anyhow};
 use std::sync::{Arc, Mutex, OnceLock};
 
 pub struct BurnTokenizer {
@@ -74,7 +71,7 @@ impl EmbeddingService for BurnEmbeddingProvider {
 
             // Mean pooling + L2 normalize (sentence-transformers default)
             let embeddings = mean_pooling(output.hidden_states, attention_mask);
-            
+
             normalize_l2(embeddings)
         }; // <-- Mutex guard dropped here, BEFORE the .await below
         let [_, hidden_size] = embeddings.dims();
@@ -153,6 +150,53 @@ impl EmbeddingService for BurnEmbeddingProvider {
             .await?;
         combi_log!("{}", format!("{:?}, {:?}, {:?}, {:?}", t0, t1, t2, t3));
         Ok(sim_01)
+    }
+    async fn similarity_lookup(&self, lookup_value: &str, lookup_array: Vec<&str>) -> Result<u32> {
+        let mut all_values: Vec<&str> = vec![lookup_value];
+        all_values.extend(lookup_array.iter());
+        // Tokenize and prepare input tensors
+        let (input_ids, attention_mask) =
+            tokenize_batch::<B>(&self.tokenizer.tokenizer, &all_values, &self.device);
+
+        let model_arc = BURN_MODEL.get_resource()?;
+
+        let embeddings = {
+            let model = model_arc
+                .lock()
+                .map_err(|_| anyhow::anyhow!("Model mutex poisoned"))?;
+            let output = model.forward(input_ids, attention_mask.clone(), None);
+            // Mean pooling + L2 normalize (sentence-transformers default)
+            let embeddings = mean_pooling(output.hidden_states, attention_mask);
+            embeddings
+        }; // <-- Mutex guard dropped here, BEFORE the .await below
+        let [_, hidden_size] = embeddings.dims();
+
+        let lookup_value_embeddings: Tensor<B, 1> =
+            embeddings.clone().slice([0..1, 0..hidden_size]).squeeze();
+        if lookup_array.len() == 0 {
+            return Err(anyhow!("No values to compare against"));
+        };
+        let mut nearest_neighbour_idx: u32 = 1u32;
+        let mut similarity_to_beat: f32 = 0f32;
+        for (i, _value) in lookup_array.iter().enumerate() {
+            let target_embeddings: Tensor<B, 1> = embeddings
+                .clone()
+                .slice([i + 1..i + 2, 0..hidden_size])
+                .squeeze();
+            let sim_01: f32 = cosine_similarity(
+                lookup_value_embeddings.clone(),
+                target_embeddings.clone(),
+                0,
+                None,
+            )
+            .into_scalar_async()
+            .await?;
+            if sim_01 > similarity_to_beat {
+                similarity_to_beat = sim_01;
+                nearest_neighbour_idx = i as u32;
+            }
+        }
+        Ok(nearest_neighbour_idx)
     }
 }
 impl BurnEmbeddingProvider {

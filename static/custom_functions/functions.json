@@ -91,6 +91,27 @@
 			"result": {
 				"type": "number"
 			}
+		},
+		{
+			"description": "Return the index of the most similar item in a list.",
+			"id": "SIMILARITY_LOOKUP",
+			"name": "SIMILARITY_LOOKUP",
+			"parameters": [
+				{
+					"description": "Value to lookup",
+					"name": "lookup_value",
+					"type": "string"
+				},
+				{
+					"description": "Values to lookup against.",
+					"name": "lookup_array",
+					"type": "string",
+					"dimensionality": "matrix"
+				}
+			],
+			"result": {
+				"type": "number"
+			}
 		}
 	]
 }

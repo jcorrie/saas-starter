@@ -19,6 +19,7 @@ pub trait EmbeddingService: Sized {
         &self,
         requests: Vec<EmbeddingRequest>,
     ) -> Result<Vec<EmbeddingResponse>>;
+    async fn similarity_lookup(&self, lookup_value: &str, lookup_array: Vec<&str>) -> Result<u32>;
 }
 
 #[cfg(target_arch = "wasm32")]

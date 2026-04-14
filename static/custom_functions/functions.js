@@ -101,6 +101,7 @@ async function regexExtract(pattern, text) {
 }
 
 const worker = new Worker(new URL('./wasm_worker.js', import.meta.url), { type: 'module' });
+const lookup_worker = new Worker(new URL('./lookup_worker.js', import.meta.url), { type: 'module' });
 const pending = new Map();
 const cache = new Map();
 let idCounter = 0;
@@ -130,18 +131,29 @@ worker.onmessage = ({ data }) => {
 async function similarityOneToOne(text1, text2) {
 	const key = cacheKey(text1, text2);
 	if (cache.has(key)) {
-		console.log('Cache hit');
+		console.log('cache hit');
 		return cache.get(key);
 	}
 
-	console.log('Making call to WASM');
+	console.log('making call to wasm');
 	const result = await new Promise((resolve) => {
 		const id = idCounter++;
 		pending.set(id, resolve);
 		worker.postMessage({ id, text1, text2 });
 	});
-
+  console.log(result);
 	cache.set(key, result);
+	return result;
+}
+
+async function similarityLookup(lookup_value, lookup_array) {
+	console.log('making call to wasm');
+	const result = await new Promise((resolve) => {
+		const id = idCounter++;
+		pending.set(id, resolve);
+		lookup_worker.postMessage({ id, lookup_value, lookup_array });
+	});
+
 	return result;
 }
 
@@ -150,3 +162,4 @@ CustomFunctions.associate('HELLO', hello);
 CustomFunctions.associate('GETDATA', getData);
 CustomFunctions.associate('REGEXEXTRACT', regexExtract);
 CustomFunctions.associate('SIMILARITY_ONE_TO_ONE', similarityOneToOne);
+CustomFunctions.associate('SIMILARITY_LOOKUP', similarityLookup);

@@ -27,6 +27,7 @@ pub fn greet(name: &str) -> String {
 
 #[wasm_bindgen]
 pub fn regex_extract(pattern: &str, text: &str) -> JsValue {
+    combi_log!("this is a test");
     let result = extract(pattern, text);
     to_value(&result).unwrap()
 }
@@ -63,6 +64,7 @@ pub async fn similarity_one_to_one_queue(
     text1: &str,
     text2: &str,
 ) -> Result<Vec<EmbeddingResponseWasm>, JsValue> {
+    combi_log!("Received rquest");
     let request = EmbeddingRequest {
         id: request_id,
         text1: text1.to_string(),
@@ -122,4 +124,22 @@ pub async fn similarity_one_to_one_queue(
         }
         Ok(Vec::new())
     }
+}
+
+#[wasm_bindgen]
+pub async fn similarity_lookup(
+    request_id: u64,
+    lookup_value: &str,
+    lookup_array: Vec<String>,
+) -> Result<EmbeddingResponseWasm, JsValue> {
+    combi_log!("Received rquest");
+    let provider = BURN_EMBEDDING_PROVIDER.get().expect("Can't read provider");
+    let lookup_array: Vec<&str> = lookup_array.iter().map(|s| s.as_str()).collect();
+    let result = provider
+        .similarity_lookup(lookup_value, lookup_array)
+        .await
+        .expect("Failure reading batch") as f32;
+
+    let wasm_result: EmbeddingResponseWasm = EmbeddingResponseWasm::new(request_id, result);
+    Ok(wasm_result)
 }
