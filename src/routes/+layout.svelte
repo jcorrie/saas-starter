@@ -1,8 +1,13 @@
 <script lang="ts">
 	import '../app.css';
+	import { browser } from '$app/environment';
+	import SuperTokens from 'supertokens-web-js';
+	import Session from 'supertokens-web-js/recipe/session';
+	import EmailPassword from 'supertokens-web-js/recipe/emailpassword';
 	import { fly } from 'svelte/transition';
 	import { sineInOut } from 'svelte/easing';
 	import DarkThemeButton from '../components/DarkThemeButton.svelte';
+
 	let { children } = $props();
 	let isOpen = $state(false);
 
@@ -15,6 +20,16 @@
 		{ name: 'Word', path: '/word_example' },
 		{ name: 'Excel', path: '/excel_example' }
 	];
+	if (browser) {
+		SuperTokens.init({
+			appInfo: {
+				apiDomain: 'http://localhost:5050',
+				apiBasePath: '/api/auth',
+				appName: '...'
+			},
+			recipeList: [Session.init(), EmailPassword.init()]
+		});
+	}
 </script>
 
 <div class="relative z-0">
