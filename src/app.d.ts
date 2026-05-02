@@ -3,10 +3,13 @@
 declare global {
 	namespace App {
 		// interface Error {}
-		// interface Locals {}
 		// interface PageData {}
 		// interface PageState {}
 		// interface Platform {}
+		interface Locals {
+			session: import('supertokens-node/recipe/session').SessionContainer | null;
+			userId: string | null;
+		}
 	}
 }
 

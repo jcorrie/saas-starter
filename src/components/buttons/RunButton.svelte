@@ -11,8 +11,8 @@
 <button
 	class="border-2 border-primary-600
     {isLoading
-		? 'text-slate-700 bg-primary-300'
-		: 'hover:text-slate-100 hover:bg-primary-700'}  transition duration-300 py-2 px-4 w-full w-full rounded"
+		? 'text-neutral-700 bg-primary-300'
+		: 'hover:text-neutral-100 hover:bg-primary-700'}  transition duration-300 py-2 px-4 w-full w-full rounded"
 	onclick={onClick}
 	disabled={isLoading}
 >

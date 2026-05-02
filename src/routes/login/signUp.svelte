@@ -38,7 +38,7 @@
 			} else {
 				// sign up successful. The session tokens are automatically handled by
 				// the frontend SDK.
-				window.location.href = '/homepage';
+				window.location.href = '/';
 			}
 		} catch (err: unknown) {
 			if ((err as { isSuperTokensGeneralError?: boolean }).isSuperTokensGeneralError === true) {
@@ -53,5 +53,5 @@
 
 <button onclick={signUpClicked}> Sign up </button>
 
-<input bind:value={email} />
-<input bind:value={password} type="password" />
+<input class="dark:bg-neutral-800" bind:value={email} />
+<input class="dark:bg-neutral-800" bind:value={password} type="password" />

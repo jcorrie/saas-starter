@@ -7,6 +7,8 @@
 	import { fly } from 'svelte/transition';
 	import { sineInOut } from 'svelte/easing';
 	import DarkThemeButton from '../components/DarkThemeButton.svelte';
+	import LoginButton from './login/loginButton.svelte';
+	import { PUBLIC_NODE_SERVER_URL } from '$env/static/public';
 
 	let { children } = $props();
 	let isOpen = $state(false);
@@ -23,9 +25,9 @@
 	if (browser) {
 		SuperTokens.init({
 			appInfo: {
-				apiDomain: 'http://localhost:5050',
+				apiDomain: PUBLIC_NODE_SERVER_URL,
 				apiBasePath: '/api/auth',
-				appName: '...'
+				appName: 'spek'
 			},
 			recipeList: [Session.init(), EmailPassword.init()]
 		});
@@ -33,7 +35,7 @@
 </script>
 
 <div class="relative z-0">
-	<nav class="bg-slate-700 relative h-10 z-10 text-slate-200">
+	<nav class="bg-neutral-700 relative h-10 z-10 text-neutral-200">
 		<div class="flex">
 			<button
 				class="p-2 transition hover:text-primary-700 dark:hover:text-primary-300"
@@ -53,6 +55,7 @@
 			</button>
 
 			<div class="ml-auto mx-4 flex items-center">
+				<LoginButton />
 				<DarkThemeButton />
 			</div>
 		</div>
@@ -67,7 +70,7 @@
 				<a
 					href={page.path}
 					onclick={toggleMenu}
-					class="block transition duration-300 px-4 py-2 text-slate-100 hover:bg-primary-800"
+					class="block transition duration-300 px-4 py-2 text-neutral-100 hover:bg-primary-800"
 					>{page.name}</a
 				>
 			{/each}

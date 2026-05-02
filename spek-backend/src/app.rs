@@ -19,6 +19,21 @@ use crate::{controllers, models::_entities::users, tasks, workers::downloader::D
 pub struct App;
 #[async_trait]
 impl Hooks for App {
+    async fn load_config(env: &Environment) -> Result<Config> {
+        let env_load = dotenvy::from_path("../.env");
+        match env_load {
+            Ok(_) => {
+                tracing::info!(".env file is loaded")
+            }
+            Err(e) => {
+                tracing::info!(
+                    "Failed to load .env file: {}. Falling back on environment variables.",
+                    e
+                );
+            }
+        }
+        env.load()
+    }
     fn app_name() -> &'static str {
         env!("CARGO_CRATE_NAME")
     }

@@ -1,0 +1,8 @@
+services:
+  supertokens:
+    image: registry.supertokens.io/supertokens/supertokens-postgresql
+    ports:
+      - "3567:3567"
+    environment:
+      POSTGRESQL_CONNECTION_URI: "${ST_DATABASE_URL}"
+    restart: unless-stopped
