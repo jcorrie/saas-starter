@@ -10,7 +10,8 @@
 	import LoginButton from './login/loginButton.svelte';
 	import { PUBLIC_NODE_SERVER_URL } from '$env/static/public';
 
-	let { children } = $props();
+	let { children, data } = $props();
+
 	let isOpen = $state(false);
 
 	function toggleMenu() {
@@ -29,7 +30,12 @@
 				apiBasePath: '/api/auth',
 				appName: 'spek'
 			},
-			recipeList: [Session.init(), EmailPassword.init()]
+			recipeList: [
+				Session.init({
+					tokenTransferMethod: 'header'
+				}),
+				EmailPassword.init()
+			]
 		});
 	}
 </script>
@@ -57,6 +63,12 @@
 			<div class="ml-auto mx-4 flex items-center">
 				<LoginButton />
 				<DarkThemeButton />
+
+				{#if data.isLoggedIn}
+					<p>Logged in</p>
+				{:else}
+					<p>Not logged in</p>
+				{/if}
 			</div>
 		</div>
 	</nav>

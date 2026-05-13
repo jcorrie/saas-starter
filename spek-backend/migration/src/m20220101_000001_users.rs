@@ -14,7 +14,7 @@ impl MigrationTrait for Migration {
                 ("id", ColType::PkAuto),
                 ("pid", ColType::Uuid),
                 ("email", ColType::StringUniq),
-                ("password", ColType::String),
+                ("oauth_id", ColType::String),
                 ("api_key", ColType::StringUniq),
                 ("name", ColType::String),
                 ("reset_token", ColType::StringNull),

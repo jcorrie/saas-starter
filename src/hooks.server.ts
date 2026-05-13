@@ -10,14 +10,8 @@ export const handle: Handle = async ({ event, resolve }) => {
 		return handleAuth(event.request);
 	}
 
-	const { accessTokenPayload, hasToken, error } = await getSessionForSSR(event.request);
-
-	console.log('cookie header:', event.request.headers.get('cookie'));
-	console.log('hasToken:', hasToken, 'error:', error?.message);
-	console.log('payload:', accessTokenPayload);
-
+	const { hasToken, accessTokenPayload } = await getSessionForSSR(event.request);
 	event.locals.userId = hasToken && accessTokenPayload ? (accessTokenPayload.sub ?? null) : null;
-	event.locals.session = null;
 
 	return resolve(event);
 };

@@ -3,7 +3,10 @@
 declare global {
 	namespace App {
 		// interface Error {}
-		// interface PageData {}
+		interface PageData {
+			userId: string | null;
+			isLoggedIn: boolean;
+		}
 		// interface PageState {}
 		// interface Platform {}
 		interface Locals {

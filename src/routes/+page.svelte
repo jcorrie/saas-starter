@@ -3,6 +3,8 @@
 	import IconButton from '../components/buttons/IconButton.svelte';
 	import ProgressBar from '../components/ProgressBar.svelte';
 
+	import { onMount } from 'svelte';
+	import { page } from '$app/state';
 	let isLoadingRun: boolean = $state(false);
 	let isLoadingIcon: boolean = $state(false);
 
@@ -11,6 +13,12 @@
 		const response = await fetch('/custom_functions');
 		diceRoll = await response.json();
 	}
+
+	onMount(() => {
+		if (!page.data.isLoggedIn) {
+			window.location.href = '/login';
+		}
+	});
 </script>
 
 <div class="grid grid-cols-1 gap-4 text-center">

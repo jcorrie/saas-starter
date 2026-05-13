@@ -52,7 +52,7 @@ async fn can_create_with_password() {
         name: "framework".to_string(),
     };
 
-    let res = Model::create_with_password(&boot.app_context.db, &params).await;
+    let res = Model::create_from_oauth(&boot.app_context.db, &params).await;
 
     insta::with_settings!({
         filters => cleanup_user_model()
@@ -72,7 +72,7 @@ async fn handle_create_with_password_with_duplicate() {
         .await
         .expect("Failed to seed database");
 
-    let new_user = Model::create_with_password(
+    let new_user = Model::create_from_oauth(
         &boot.app_context.db,
         &RegisterParams {
             email: "user1@example.com".to_string(),
