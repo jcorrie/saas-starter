@@ -1,6 +1,6 @@
-use serde::{Deserialize, Serialize};
-
 use crate::models::_entities::users;
+use loco_openapi::prelude::*;
+use serde::{Deserialize, Serialize};
 
 #[derive(Debug, Deserialize, Serialize)]
 pub struct LoginResponse {
@@ -22,7 +22,7 @@ impl LoginResponse {
     }
 }
 
-#[derive(Debug, Deserialize, Serialize)]
+#[derive(Debug, Deserialize, Serialize, ToSchema)]
 pub struct CurrentResponse {
     pub pid: String,
     pub name: String,

@@ -1,5 +1,6 @@
 use axum::{extract::FromRequestParts, http::request::Parts};
 use jsonwebtoken::{decode, decode_header, jwk::JwkSet, Algorithm, DecodingKey, Validation};
+use loco_openapi::prelude::*;
 use loco_rs::errors::Error;
 use once_cell::sync::OnceCell;
 use serde::{Deserialize, Serialize};
@@ -14,6 +15,7 @@ pub struct Claims {
     pub email: Option<String>, // Option because social/passwordless JWTs may not include it
 }
 
+#[derive(Debug, Deserialize, Serialize, ToSchema)]
 pub struct AuthUser {
     pub user_id: String,
 }

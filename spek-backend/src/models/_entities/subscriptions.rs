@@ -11,7 +11,7 @@ pub struct Model {
     #[sea_orm(primary_key)]
     pub id: i32,
     pub subscription_type: String,
-    pub expiry_date: Date,
+    pub expiry_date: Option<Date>,
     pub user_id: i32,
 }
 

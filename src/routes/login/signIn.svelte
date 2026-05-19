@@ -1,4 +1,5 @@
 <script lang="ts">
+    // Module not used - will be signing up with socials only.
 	import { signIn } from 'supertokens-web-js/recipe/emailpassword';
 	import { User } from '$lib/entities/user.svelte';
 	let email: string = $state('');

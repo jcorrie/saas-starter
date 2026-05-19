@@ -1,12 +1,15 @@
+use crate::controllers::auth::RegisterParams;
+use crate::models::subscriptions;
+use crate::models::users::users::Column;
 use async_trait::async_trait;
 use chrono::{offset::Local, Duration};
+use loco_openapi::prelude::*;
 use loco_rs::{auth::jwt, hash, prelude::*};
+use sea_orm::DeriveDisplay;
 use serde::{Deserialize, Serialize};
 use serde_json::Map;
+use std::fmt;
 use uuid::Uuid;
-
-use crate::controllers::auth::RegisterParams;
-use crate::models::users::users::Column;
 
 pub use super::_entities::users::{self, ActiveModel, Entity, Model};
 
@@ -33,6 +36,19 @@ impl Validatable for ActiveModel {
             name: self.name.as_ref().to_owned(),
             email: self.email.as_ref().to_owned(),
         })
+    }
+}
+
+#[non_exhaustive]
+#[derive(Debug, Deserialize, Serialize, ToSchema)]
+pub enum UserType {
+    Google,
+}
+impl fmt::Display for UserType {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            UserType::Google => write!(f, "Google"),
+        }
     }
 }
 
@@ -119,59 +135,6 @@ impl Model {
         user.ok_or_else(|| ModelError::EntityNotFound)
     }
 
-    /// finds a user by the magic token and verify and token expiration
-    ///
-    /// # Errors
-    ///
-    /// When could not find user by the given token or DB query error ot token expired
-    pub async fn find_by_magic_token(db: &DatabaseConnection, token: &str) -> ModelResult<Self> {
-        let user = users::Entity::find()
-            .filter(
-                query::condition()
-                    .eq(users::Column::MagicLinkToken, token)
-                    .build(),
-            )
-            .one(db)
-            .await?;
-
-        let user = user.ok_or_else(|| ModelError::EntityNotFound)?;
-        if let Some(expired_at) = user.magic_link_expiration {
-            if expired_at >= Local::now() {
-                Ok(user)
-            } else {
-                tracing::debug!(
-                    user_pid = user.pid.to_string(),
-                    token_expiration = expired_at.to_string(),
-                    "magic token expired for the user."
-                );
-                Err(ModelError::msg("magic token expired"))
-            }
-        } else {
-            tracing::error!(
-                user_pid = user.pid.to_string(),
-                "magic link expiration time not exists"
-            );
-            Err(ModelError::msg("expiration token not exists"))
-        }
-    }
-
-    /// finds a user by the provided reset token
-    ///
-    /// # Errors
-    ///
-    /// When could not find user by the given token or DB query error
-    pub async fn find_by_reset_token(db: &DatabaseConnection, token: &str) -> ModelResult<Self> {
-        let user = users::Entity::find()
-            .filter(
-                model::query::condition()
-                    .eq(users::Column::ResetToken, token)
-                    .build(),
-            )
-            .one(db)
-            .await?;
-        user.ok_or_else(|| ModelError::EntityNotFound)
-    }
-
     /// finds a user by the provided pid
     ///
     /// # Errors
@@ -211,6 +174,7 @@ impl Model {
         db: &DatabaseConnection,
         auth_id: &str,
         params: &RegisterParams,
+        _starting_subscription: Option<subscriptions::Model>,
     ) -> ModelResult<Self> {
         // Happy path — user already exists
         if let Some(user) = Entity::find()
@@ -227,10 +191,13 @@ impl Model {
             oauth_id: Set(auth_id.to_string()),
             email: Set(params.email.to_string()),
             name: Set(params.email.to_string()),
+            user_type: Set(params.user_type.to_string()),
             ..Default::default()
         }
         .insert(db)
         .await?;
+
+        subscriptions::Model::create_default(db, user.id).await?;
 
         Ok(user)
     }

@@ -2,6 +2,9 @@ import { PUBLIC_BACKEND_URL } from '$env/static/public';
 import type { SubmissionResult } from '$lib/validation';
 import { browser } from '$app/environment';
 
+export enum UserType {
+	Google = 'Google'
+}
 // User entity - corresponds to the backend User model
 export class User {
 	id: number | null;
@@ -43,10 +46,14 @@ export class User {
 	}
 
 	// In user.svelte.ts
-	static async getCurrent(): Promise<SubmissionResult> {
+	static async getCurrent(): Promise<User> {
 		try {
-			const session = await import('supertokens-web-js/recipe/session');
-			const token = await session.getAccessToken();
+			const Session = await import('supertokens-web-js/recipe/session');
+			const sessionExists: boolean = await Session.doesSessionExist();
+			if (!sessionExists) {
+				throw new Error('No session data exists.');
+			}
+			const token = await Session.getAccessToken();
 
 			const response = await fetch(`${PUBLIC_BACKEND_URL}/api/auth/current`, {
 				headers: {
@@ -56,14 +63,32 @@ export class User {
 			});
 			if (!response.ok) throw new Error(`Failed to fetch current user: ${response.statusText}`);
 			const data = await response.json();
-			return { ok: true, data };
+			return data;
 		} catch (error) {
-			return { ok: false, error: error instanceof Error ? error.message : 'Unknown error' };
+			throw new Error(error instanceof Error ? error.message : 'Error fetching current user.');
 		}
 	}
-	static async register(email: string): Promise<SubmissionResult> {
-		const session = await import('supertokens-web-js/recipe/session');
 
+	static async userExists(email: string): Promise<boolean> {
+		try {
+			const response = await fetch(`${PUBLIC_BACKEND_URL}/api/auth/user_exists?email=${email}`, {
+				credentials: 'omit'
+			});
+			const data = await response.json();
+			return data;
+		} catch (error) {
+			throw new Error(
+				error instanceof Error ? error.message : 'Error checking whether user exists.'
+			);
+		}
+	}
+
+	static async register(email: string, userType: UserType): Promise<SubmissionResult> {
+		const session = await import('supertokens-web-js/recipe/session');
+		const userExists = await User.userExists(email);
+		if (userExists) {
+			return { ok: false, error: 'User already exists.' };
+		}
 		const token = await session.getAccessToken();
 		try {
 			const response = await fetch(`${PUBLIC_BACKEND_URL}/api/auth/register`, {
@@ -75,7 +100,8 @@ export class User {
 				},
 				body: JSON.stringify({
 					email,
-					name: email
+					name: email,
+					user_type: userType.toString()
 				})
 			});
 

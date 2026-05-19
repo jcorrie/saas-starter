@@ -1,10 +1,16 @@
 <script lang="ts">
+    // Module not used - will be signing up with socials only.
 	import { signUp } from 'supertokens-web-js/recipe/emailpassword';
 	import { User } from '$lib/entities/user.svelte';
 	let email: string = $state('');
 	let password: string = $state('');
 	async function signUpClicked() {
 		try {
+			let userExists = await User.userExists(email);
+			console.log(userExists);
+			if (userExists) {
+				return;
+			}
 			let response = await signUp({
 				formFields: [
 					{
@@ -37,7 +43,6 @@
 				// can tell you so you know why their sign up was not allowed.
 				console.log(response.reason);
 			} else {
-				console.log('About to create new user');
 				await User.register(email);
 				window.location.href = '/';
 			}

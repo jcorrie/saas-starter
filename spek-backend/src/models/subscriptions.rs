@@ -1,6 +1,24 @@
+pub use super::_entities::subscriptions::{ActiveModel, Entity, Model};
+use loco_rs::prelude::*;
 use sea_orm::entity::prelude::*;
-pub use super::_entities::subscriptions::{ActiveModel, Model, Entity};
 pub type Subscriptions = Entity;
+
+use serde::{Deserialize, Serialize};
+
+#[derive(Serialize, Deserialize)]
+pub enum SubscriptionType {
+    Default,
+    Premium,
+}
+
+impl SubscriptionType {
+    pub fn as_str(&self) -> &'static str {
+        match self {
+            SubscriptionType::Default => "Default",
+            SubscriptionType::Premium => "Premium",
+        }
+    }
+}
 
 #[async_trait::async_trait]
 impl ActiveModelBehavior for ActiveModel {
@@ -19,7 +37,19 @@ impl ActiveModelBehavior for ActiveModel {
 }
 
 // implement your read-oriented logic here
-impl Model {}
+impl Model {
+    pub async fn create_default(db: &DatabaseConnection, user_id: i32) -> ModelResult<Self> {
+        let subscription = ActiveModel {
+            user_id: Set(user_id),
+            subscription_type: Set(SubscriptionType::Default.as_str().to_string()),
+            ..Default::default()
+        }
+        .insert(db)
+        .await?;
+
+        Ok(subscription)
+    }
+}
 
 // implement your write-oriented logic here
 impl ActiveModel {}

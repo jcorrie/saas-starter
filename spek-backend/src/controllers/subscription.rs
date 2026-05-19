@@ -11,14 +11,14 @@ pub struct Params {
     pub subscription_type: String,
     pub expiry_date: Date,
     pub user_id: i32,
-    }
+}
 
 impl Params {
     fn update(&self, item: &mut ActiveModel) {
-      item.subscription_type = Set(self.subscription_type.clone());
-      item.expiry_date = Set(self.expiry_date);
-      item.user_id = Set(self.user_id);
-      }
+        item.subscription_type = Set(self.subscription_type.clone());
+        item.expiry_date = Set(Some(self.expiry_date));
+        item.user_id = Set(self.user_id);
+    }
 }
 
 async fn load_item(ctx: &AppContext, id: i32) -> Result<Model> {

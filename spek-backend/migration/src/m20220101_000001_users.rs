@@ -13,8 +13,8 @@ impl MigrationTrait for Migration {
             &[
                 ("id", ColType::PkAuto),
                 ("pid", ColType::Uuid),
-                ("email", ColType::StringUniq),
-                ("oauth_id", ColType::String),
+                ("email", ColType::String),
+                ("oauth_id", ColType::StringUniq),
                 ("api_key", ColType::StringUniq),
                 ("name", ColType::String),
                 ("reset_token", ColType::StringNull),
@@ -27,6 +27,7 @@ impl MigrationTrait for Migration {
                 ("email_verified_at", ColType::TimestampWithTimeZoneNull),
                 ("magic_link_token", ColType::StringNull),
                 ("magic_link_expiration", ColType::TimestampWithTimeZoneNull),
+                ("user_type", ColType::String),
             ],
             &[],
         )
