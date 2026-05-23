@@ -12,7 +12,12 @@ export class SubscriptionList {
 	static async load(): Promise<Subscription[]> {
 		if (!browser) return [];
 		try {
-			const response = await fetch(`${PUBLIC_BACKEND_URL}/api/subscriptions`);
+			const Session = await import('supertokens-web-js/recipe/session');
+			const token = await Session.getAccessToken();
+			const response = await fetch(`${PUBLIC_BACKEND_URL}/api/subscriptions`, {
+				headers: { Authorization: `Bearer ${token}` },
+				credentials: 'omit'
+			});
 			if (!response.ok) throw new Error(`Failed to fetch: ${response.statusText}`);
 			const json = await response.json();
 			return json.map((item: SubscriptionInput) => Subscription.fromJson(item));
@@ -25,7 +30,8 @@ export class SubscriptionList {
 
 export interface SubscriptionInput {
 	subscription_type: string;
-	expiry_date: string; // ISO date string (YYYY-MM-DD)
+	expiry_date: string | null;
+	has_been_cancelled: boolean;
 	user_id: number | null;
 	id: number | null;
 	created_at: string | null;
@@ -37,12 +43,14 @@ export class Subscription {
 	updated_at: string | null;
 	id: number | null;
 	subscription_type: string;
-	expiry_date: string; // ISO date string (YYYY-MM-DD)
+	expiry_date: string | null;
+	has_been_cancelled: boolean;
 	user_id: number | null;
 
 	constructor(
 		subscription_type: string = '',
-		expiry_date: string = '',
+		expiry_date: string | null = null,
+		has_been_cancelled: boolean = false,
 		user_id: number | null = null,
 		id: number | null = null,
 		created_at: string | null = null,
@@ -53,6 +61,7 @@ export class Subscription {
 		this.updated_at = updated_at;
 		this.subscription_type = subscription_type;
 		this.expiry_date = expiry_date;
+		this.has_been_cancelled = has_been_cancelled;
 		this.user_id = user_id;
 	}
 
@@ -60,6 +69,7 @@ export class Subscription {
 		return new Subscription(
 			item.subscription_type,
 			item.expiry_date,
+			item.has_been_cancelled,
 			item.user_id,
 			item.id,
 			item.created_at,

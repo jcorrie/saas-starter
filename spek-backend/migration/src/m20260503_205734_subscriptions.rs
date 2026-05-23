@@ -14,6 +14,8 @@ impl MigrationTrait for Migration {
                 ("id", ColType::PkAuto),
                 ("subscription_type", ColType::String),
                 ("expiry_date", ColType::DateNull),
+                ("has_been_cancelled", ColType::Boolean),
+                ("stripe_subscription_id", ColType::StringNull),
             ],
             &[("user", "")],
         )

@@ -8,42 +8,27 @@ export enum UserType {
 }
 // User entity - corresponds to the backend User model
 export class User {
-	id: number | null;
+	id: number;
 	email: string;
-	name: string | null;
-	email_verified: boolean;
-	oauth_id: string | null;
-	pid: string | null;
-	api_key: string | null;
-	created_at: string | null;
-	updated_at: string | null;
-	email_verification_token: string | null;
-	magic_link_token: string | null;
-	reset_token: string | null;
-	email_verification_expires_at: string | null;
-	magic_link_expires_at: string | null;
-	reset_token_expires_at: string | null;
+	name: string;
+	oauth_id: string;
+	user_type: string;
+	created_at: string;
 
 	constructor(
-		email: string = '',
-		name: string | null = null,
-		oauth_id: string | null = null,
-		pid: string | null = null,
-		api_key: string | null = null,
-		id: number | null = null,
-		created_at: string | null = null,
-		updated_at: string | null = null,
-		email_verified: boolean = false
+		email: string,
+		name: string,
+		oauth_id: string,
+		id: number,
+		created_at: string,
+		user_type: string = ''
 	) {
 		this.email = email;
 		this.name = name;
 		this.oauth_id = oauth_id;
-		this.pid = pid;
-		this.api_key = api_key;
 		this.id = id;
 		this.created_at = created_at;
-		this.updated_at = updated_at;
-		this.email_verified = email_verified;
+		this.user_type = user_type;
 	}
 
 	// In user.svelte.ts
@@ -64,7 +49,7 @@ export class User {
 			});
 			if (!response.ok) throw new Error(`Failed to fetch current user: ${response.statusText}`);
 			const data = await response.json();
-			return data;
+			return new User(data.email, data.name, data.oauth_id, data.id, data.created_at, data.user_type);
 		} catch (error) {
 			throw new Error(error instanceof Error ? error.message : 'Error fetching current user.');
 		}
@@ -130,11 +115,7 @@ export class User {
 					data.user.name,
 					data.user.oauth_id,
 					data.user.pid,
-					data.user.api_key,
-					data.user.id,
-					data.user.created_at,
-					data.user.updated_at,
-					data.user.email_verified
+					data.user.api_key
 				);
 			}
 			return null;
@@ -159,11 +140,7 @@ export class User {
 					data.user.name,
 					data.user.oauth_id,
 					data.user.pid,
-					data.user.api_key,
-					data.user.id,
-					data.user.created_at,
-					data.user.updated_at,
-					data.user.email_verified
+					data.user.api_key
 				);
 			}
 			return null;
@@ -171,5 +148,18 @@ export class User {
 			console.error('Error fetching user by OAuth ID:', error);
 			return null;
 		}
+	}
+	async delete(): Promise<void> {
+		const session = await import('supertokens-web-js/recipe/session');
+		const token = await session.getAccessToken();
+		const response = await fetch('/account', {
+			method: 'DELETE',
+			headers: {
+				'Content-Type': 'application/json',
+				Authorization: `Bearer ${token}`
+			}
+		});
+		if (!response.ok) throw new Error(`Failed to delete account: ${response.statusText}`);
+		await session.signOut();
 	}
 }

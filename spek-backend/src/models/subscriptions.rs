@@ -42,6 +42,7 @@ impl Model {
         let subscription = ActiveModel {
             user_id: Set(user_id),
             subscription_type: Set(SubscriptionType::Default.as_str().to_string()),
+            has_been_cancelled: Set(false),
             ..Default::default()
         }
         .insert(db)
@@ -54,9 +55,16 @@ impl Model {
 // implement your write-oriented logic here
 impl ActiveModel {}
 
-// implement your custom finders, selectors oriented logic here
-impl Entity {
-    async fn list_safe(db: &DatabaseConnection) -> Vec<ModelResult<Self>> {
-        todo!()
-    }
+/// Fetches `current_period_end` for a Stripe subscription and converts it to a NaiveDate.
+pub async fn fetch_stripe_period_end(
+    stripe_key: &str,
+    stripe_sub_id: &str,
+) -> Option<chrono::NaiveDate> {
+    let client = stripe::Client::new(stripe_key);
+    let sub = stripe_billing::subscription::RetrieveSubscription::new(stripe_sub_id)
+        .send(&client)
+        .await
+        .ok()?;
+    let ts = sub.items.data.first()?.current_period_end;
+    chrono::NaiveDateTime::from_timestamp_opt(ts, 0).map(|ndt| ndt.date())
 }

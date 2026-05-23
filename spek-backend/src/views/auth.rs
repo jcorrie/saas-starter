@@ -1,4 +1,5 @@
 use crate::models::_entities::users;
+use chrono::{DateTime, FixedOffset};
 use loco_openapi::prelude::*;
 use serde::{Deserialize, Serialize};
 
@@ -24,18 +25,24 @@ impl LoginResponse {
 
 #[derive(Debug, Deserialize, Serialize, ToSchema)]
 pub struct CurrentResponse {
-    pub pid: String,
+    pub id: i32,
+    pub oauth_id: String,
     pub name: String,
     pub email: String,
+    pub user_type: String,
+    pub created_at: DateTime<FixedOffset>,
 }
 
 impl CurrentResponse {
     #[must_use]
     pub fn new(user: &users::Model) -> Self {
         Self {
-            pid: user.pid.to_string(),
+            id: user.id,
+            oauth_id: user.oauth_id.clone(),
             name: user.name.clone(),
             email: user.email.clone(),
+            user_type: user.user_type.clone(),
+            created_at: user.created_at.clone(),
         }
     }
 }

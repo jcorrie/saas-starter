@@ -28,6 +28,7 @@ impl MigrationTrait for Migration {
                 ("magic_link_token", ColType::StringNull),
                 ("magic_link_expiration", ColType::TimestampWithTimeZoneNull),
                 ("user_type", ColType::String),
+                ("stripe_customer_id", ColType::StringNull),
             ],
             &[],
         )

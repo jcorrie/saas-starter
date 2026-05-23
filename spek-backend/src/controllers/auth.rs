@@ -1,5 +1,7 @@
 use crate::{
-    extractors::jwt::AuthUser, models::_entities::users, models::users::UserType,
+    extractors::jwt::AuthUser,
+    models::_entities::{subscriptions, users},
+    models::users::UserType,
     views::auth::CurrentResponse,
 };
 use axum::extract::FromRequestParts;
@@ -71,6 +73,7 @@ async fn current(auth: AuthUser, State(ctx): State<AppContext>) -> Result<Respon
     format::json(CurrentResponse::new(&user))
 }
 
+/// Register new user.
 #[utoipa::path(
     post,
     path = "/api/auth/register",
@@ -115,9 +118,47 @@ async fn user_exists(
     format::json(user_exists)
 }
 
+/// Delete user.
+#[utoipa::path(
+    delete,
+    path = "/api/auth/",
+    security(
+        ("bearer_auth" = [])
+    ),
+    responses(
+        (status = 200, description = "User deleted.", body = bool),
+    ),
+)]
+#[debug_handler]
+async fn delete_user(auth: AuthUser, State(ctx): State<AppContext>) -> Result<Response> {
+    let user = users::Model::find_by_oauth_id(&ctx.db, &auth.user_id).await?;
+
+    // Cancel any active Stripe subscription before deleting the user
+    if let Ok(stripe_key) = std::env::var("STRIPE_SECRET_KEY") {
+        let subs = subscriptions::Entity::find()
+            .filter(subscriptions::Column::UserId.eq(user.id))
+            .all(&ctx.db)
+            .await
+            .unwrap_or_default();
+
+        let client = stripe::Client::new(stripe_key);
+        for sub in subs {
+            if let Some(stripe_sub_id) = sub.stripe_subscription_id {
+                let _ = stripe_billing::subscription::CancelSubscription::new(stripe_sub_id)
+                    .send(&client)
+                    .await;
+            }
+        }
+    }
+
+    users::Entity::delete_by_id(user.id).exec(&ctx.db).await?;
+    format::empty()
+}
+
 pub fn routes() -> Routes {
     Routes::new()
         .prefix("/api/auth")
+        .add("/", openapi(delete(delete_user), routes!(delete_user)))
         .add("/current", openapi(get(current), routes!(current)))
         .add("/register", openapi(post(register), routes!(register)))
         .add(

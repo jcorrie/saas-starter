@@ -12,6 +12,8 @@ pub struct Model {
     pub id: i32,
     pub subscription_type: String,
     pub expiry_date: Option<Date>,
+    pub has_been_cancelled: bool,
+    pub stripe_subscription_id: Option<String>,
     pub user_id: i32,
 }
 

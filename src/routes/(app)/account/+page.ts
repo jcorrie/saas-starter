@@ -8,5 +8,6 @@ export const load: PageLoad = async ({ depends }) => {
 	depends('subscriber:general');
 	const subscriptions = await SubscriptionList.load();
 	const currentUser = await User.getCurrent();
+  console.log(currentUser);
 	return { subscriptions, currentUser };
 };
