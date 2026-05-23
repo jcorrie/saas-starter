@@ -50,3 +50,4 @@ Set `STRIPE_PREMIUM_PRODUCT_ID` to the product ID from the Stripe dashboard — 
 ## Socials login
 
 Visit GCP and GitHub (using OAuth App) for credentials.
+# saas-starter
