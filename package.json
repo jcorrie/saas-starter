@@ -11,10 +11,7 @@
 		"check": "svelte-kit sync && svelte-check --tsconfig ./tsconfig.json",
 		"check:watch": "svelte-kit sync && svelte-check --tsconfig ./tsconfig.json --watch",
 		"format": "prettier --write .",
-		"lint": "prettier --check . && eslint .",
-		"office": "office-addin-debugging start ./office_manifests/excel_manifest.xml",
-		"stop": "office-addin-debugging stop ./office_manifests/excel_manifest.xml",
-		"validate": "office-toolbox validate -m ./office_manifests/excel_manifest.xml"
+		"lint": "prettier --check . && eslint ."
 	},
 	"devDependencies": {
 		"@eslint/compat": "^1.2.5",
@@ -30,13 +27,8 @@
 		"@vitejs/plugin-basic-ssl": "^1.2.0",
 		"eslint": "^9.18.0",
 		"eslint-config-prettier": "^10.0.1",
-		"eslint-plugin-office-addins": "^3.0.1",
 		"eslint-plugin-svelte": "^2.46.1",
 		"globals": "^15.14.0",
-		"office-addin-debugging": "^5.1.2",
-		"office-addin-lint": "^2.3.2",
-		"office-addin-prettier-config": "^1.2.0",
-		"office-toolbox": "^0.3.0",
 		"prettier": "^3.4.2",
 		"prettier-plugin-svelte": "^3.3.3",
 		"svelte": "^5.0.0",
@@ -48,7 +40,6 @@
 		"vite": "^6.0.0"
 	},
 	"dependencies": {
-		"@microsoft/office-js": "^1.1.101",
 		"cors": "^2.8.6",
 		"supertokens-node": "^24.0.2",
 		"supertokens-web-js": "^0.16.0",
