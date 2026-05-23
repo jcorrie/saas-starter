@@ -8,7 +8,10 @@ const config = {
 	}),
 
 	kit: {
-		adapter: adapter()
+		adapter: adapter(),
+		alias: {
+			$components: 'src/components'
+		}
 		// Other SvelteKit configuration options
 	}
 };

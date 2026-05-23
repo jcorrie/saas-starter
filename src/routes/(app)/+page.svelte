@@ -1,8 +1,7 @@
 <script lang="ts">
-	import RunButton from '../components/buttons/RunButton.svelte';
-	import IconButton from '../components/buttons/IconButton.svelte';
-	import ProgressBar from '../components/ProgressBar.svelte';
-
+	import IconButton from '$components/buttons/IconButton.svelte';
+	import ProgressBar from '$components/ProgressBar.svelte';
+	import RunButton from '$components/buttons/RunButton.svelte';
 	let isLoadingRun: boolean = $state(false);
 	let isLoadingIcon: boolean = $state(false);
 
