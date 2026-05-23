@@ -27,12 +27,20 @@ server:
     cors:
       enable: true
       allow_origins: [{{ get_env(name="PUBLIC_FRONTEND_URL") }}]
-    allow_headers:
-      - Authorization
-      - Content-Type
-      - rid
-      - anti-csrf
-      - st-auth-mode
+      allow_methods:
+        - GET
+        - POST
+        - PUT
+        - DELETE
+        - PATCH
+        - OPTIONS
+      allow_headers:
+        - Authorization
+        - Content-Type
+        - rid
+        - anti-csrf
+        - st-auth-mode
+      allow_credentials: true
     logger:
       enable: false
 

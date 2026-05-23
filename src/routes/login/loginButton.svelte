@@ -7,7 +7,7 @@
 	}
 </script>
 
-<div class="w-24 border-neutral-300 border rounded-sm px-4 justify-center items-center flex mx-2">
+<div class="w-24 border-neutral-300 border rounded-xs px-4 justify-center items-center flex mx-2">
 	{#if page.data.isLoggedIn}
 		<LogOut />
 	{:else}

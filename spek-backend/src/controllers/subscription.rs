@@ -2,9 +2,16 @@
 #![allow(clippy::unnecessary_struct_initialization)]
 #![allow(clippy::unused_async)]
 use loco_rs::prelude::*;
+
+use loco_openapi::prelude::*;
+use sea_orm::Related;
 use serde::{Deserialize, Serialize};
 
+use crate::extractors::jwt::AuthUser;
+
 use crate::models::_entities::subscriptions::{ActiveModel, Entity, Model};
+
+use crate::models::_entities::users::Model as UsersModel;
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct Params {
@@ -26,9 +33,22 @@ async fn load_item(ctx: &AppContext, id: i32) -> Result<Model> {
     item.ok_or_else(|| Error::NotFound)
 }
 
+//// List available
+#[utoipa::path(
+    get,
+    path = "/api/subscriptions",
+    security(
+        ("bearer_auth" = [])
+    ),
+    responses(
+        (status = 200, description = "List available subscriptions", body = bool),
+    ),
+)]
 #[debug_handler]
-pub async fn list(State(ctx): State<AppContext>) -> Result<Response> {
-    format::json(Entity::find().all(&ctx.db).await?)
+pub async fn list(auth: AuthUser, State(ctx): State<AppContext>) -> Result<Response> {
+    let user = UsersModel::find_by_oauth_id(&ctx.db, &auth.user_id).await?;
+    let owned_subscriptions = user.find_related(Entity).all(&ctx.db).await?;
+    format::json(owned_subscriptions)
 }
 
 #[debug_handler]
@@ -68,7 +88,7 @@ pub async fn get_one(Path(id): Path<i32>, State(ctx): State<AppContext>) -> Resu
 pub fn routes() -> Routes {
     Routes::new()
         .prefix("api/subscriptions/")
-        .add("/", get(list))
+        .add("/", openapi(get(list), routes!(list)))
         .add("/", post(add))
         .add("{id}", get(get_one))
         .add("{id}", delete(remove))

@@ -43,11 +43,13 @@ impl Validatable for ActiveModel {
 #[derive(Debug, Deserialize, Serialize, ToSchema)]
 pub enum UserType {
     Google,
+    GitHub,
 }
 impl fmt::Display for UserType {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             UserType::Google => write!(f, "Google"),
+            UserType::GitHub => write!(f, "GitHub"),
         }
     }
 }

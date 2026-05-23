@@ -6,7 +6,7 @@ import ThirdParty from 'supertokens-node/recipe/thirdparty';
 import Passwordless from 'supertokens-node/recipe/passwordless';
 import { ST_CORE_URL, ST_API_KEY } from '$env/static/private';
 import { PUBLIC_NODE_SERVER_URL } from '$env/static/public';
-import { OAUTH_GCP_ID, OAUTH_GCP_SECRET } from '$env/static/private';
+import { OAUTH_GCP_ID, OAUTH_GCP_SECRET, OAUTH_GITHUB_SECRET, OAUTH_GITHUB_ID } from '$env/static/private';
 
 export function initSuperTokens() {
 	supertokens.init({
@@ -43,8 +43,8 @@ export function initSuperTokens() {
 								thirdPartyId: 'github',
 								clients: [
 									{
-										clientId: '467101b197249757c71f',
-										clientSecret: 'e97051221f4b6426e8fe8d51486396703012f5bd'
+										clientId: OAUTH_GITHUB_ID,
+										clientSecret: OAUTH_GITHUB_SECRET
 									}
 								]
 							}

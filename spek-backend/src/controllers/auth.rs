@@ -50,7 +50,7 @@ pub struct RegisterParams {
 #[derive(Debug, Deserialize, Serialize, ToSchema, IntoParams)]
 #[into_params(parameter_in = Query)]
 pub struct CheckUserExistsParams {
-    pub email: String,
+    pub oauth_id: String,
 }
 
 /// Returns the current user.
@@ -107,7 +107,7 @@ async fn user_exists(
     State(ctx): State<AppContext>,
     Query(params): Query<CheckUserExistsParams>,
 ) -> Result<Response> {
-    let user = users::Model::find_by_email(&ctx.db, &params.email).await;
+    let user = users::Model::find_by_oauth_id(&ctx.db, &params.oauth_id).await;
     let user_exists = match user {
         Ok(_) => true,
         Err(_) => false,

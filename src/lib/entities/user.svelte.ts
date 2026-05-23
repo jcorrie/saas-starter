@@ -3,7 +3,8 @@ import type { SubmissionResult } from '$lib/validation';
 import { browser } from '$app/environment';
 
 export enum UserType {
-	Google = 'Google'
+	Google = 'Google',
+	GitHub = 'GitHub'
 }
 // User entity - corresponds to the backend User model
 export class User {
@@ -69,11 +70,14 @@ export class User {
 		}
 	}
 
-	static async userExists(email: string): Promise<boolean> {
+	static async userExists(oauth_id: string): Promise<boolean> {
 		try {
-			const response = await fetch(`${PUBLIC_BACKEND_URL}/api/auth/user_exists?email=${email}`, {
-				credentials: 'omit'
-			});
+			const response = await fetch(
+				`${PUBLIC_BACKEND_URL}/api/auth/user_exists?oauth_id=${oauth_id}`,
+				{
+					credentials: 'omit'
+				}
+			);
 			const data = await response.json();
 			return data;
 		} catch (error) {

@@ -75,6 +75,7 @@ export class Subscription {
 		try {
 			const response = await fetch(`${PUBLIC_BACKEND_URL}/api/subscriptions`, {
 				method: 'POST',
+				credentials: 'omit',
 				headers: { 'Content-Type': 'application/json' },
 				body: JSON.stringify({
 					subscription_type: this.subscription_type,
@@ -98,6 +99,7 @@ export class Subscription {
 		try {
 			const response = await fetch(`${PUBLIC_BACKEND_URL}/api/subscriptions/${this.id}`, {
 				method: 'PUT',
+				credentials: 'omit',
 				headers: { 'Content-Type': 'application/json' },
 				body: JSON.stringify({
 					subscription_type: this.subscription_type,

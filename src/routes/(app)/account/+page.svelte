@@ -16,7 +16,9 @@
 	<div class="flex w-full max-w-[90%] flex-col items-center md:max-w-[80%]">
 		{#each subscriptions as subscription, i (i)}
 			{#key subscription.id}
-				subscription.user_id
+				{subscription.id}
+				{subscription.user_id}
+				{subscription.subscription_type}
 			{/key}
 		{/each}
 	</div>

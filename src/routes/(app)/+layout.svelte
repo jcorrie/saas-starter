@@ -22,8 +22,8 @@
 		{ name: 'Excel', path: '/excel_example' }
 	];
 	onMount(async () => {
-		if (await Session.doesSessionExist()) {
-			await goto('/');
+		if (!(await Session.doesSessionExist())) {
+			await goto('/login');
 		}
 	});
 </script>
@@ -57,7 +57,7 @@
 {#if isOpen}
 	<div
 		transition:fly={{ y: -150, easing: sineInOut, duration: 500, opacity: 1 }}
-		class="menu-container absolute top-8 w-48 shadow-lg rounded-r-md left-0 bg-gradient-to-r from-primary-600 to-80% to-primary-700 -z-150"
+		class="menu-container absolute top-8 w-48 shadow-lg rounded-r-md left-0 bg-linear-to-r from-primary-600 to-80% to-primary-700 -z-150"
 	>
 		{#each pages as page}
 			<a
